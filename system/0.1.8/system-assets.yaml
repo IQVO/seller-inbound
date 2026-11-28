@@ -1,0 +1,51 @@
+# seller-inbound 0.1.8 (v0.1.8, ad1872b) - System Assets & Interaction Standard v0.4
+apiVersion: warehouse/system-assets/v1
+application: application.yaml
+release:
+  version: 0.1.8
+  tag: v0.1.8
+  commit: ad1872bd7010f628406510dfe0a69845cf74285d
+  chart: oci://ghcr.io/iqvo/seller-inbound:0.1.8
+  images:
+  - ghcr.io/iqvo/warehouse-infra/seller-inbound:ad1872b-arm64
+  drift:
+  - MCP initialize serverInfo seller-inbound-mcp@'1.0.0' != release 0.1.8 (MC-5)
+  - served A2A Agent Card version 'ad1872b-arm64' != release 0.1.8 (SERVICE_VERSION is rendered from the
+    image tag)
+  - cluster runs chart 'seller-inbound-0.1.0', not the released chart seller-inbound-0.1.8
+assets:
+- id: seller-inbound/openapi
+  kind: openapi
+  path: openapi/openapi.yaml
+  spec:
+    name: openapi
+    version: 3.0.3
+  version: 1.0.0
+  exposure: kong
+- id: seller-inbound/asyncapi
+  kind: asyncapi
+  path: asyncapi/asyncapi.yaml
+  spec:
+    name: asyncapi
+    version: 3.0.0
+  version: 1.0.0
+  exposure: kafka
+- id: seller-inbound/mcp
+  kind: mcp
+  documents:
+    serverCard: mcp/server-card.json
+    primitives: mcp/primitives.json
+  spec:
+    name: mcp
+    version: '2026-07-28'
+    serverCard: sep-2127
+  version: 0.1.8
+  exposure: agent-router
+- id: seller-inbound/a2a
+  kind: a2a
+  path: a2a/agent-card.json
+  spec:
+    name: a2a
+    version: 1.0.0
+  version: 0.1.8
+  exposure: agent-router
