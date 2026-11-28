@@ -1,0 +1,68 @@
+{
+  "supportedInterfaces": [
+    {
+      "url": "http://seller-inbound-a2a.warehouse-systems.svc.cluster.local:8093/",
+      "protocolBinding": "JSONRPC",
+      "protocolVersion": "1.0"
+    }
+  ],
+  "capabilities": {
+    "pushNotifications": false,
+    "streaming": false
+  },
+  "defaultInputModes": [
+    "application/json",
+    "text/plain"
+  ],
+  "defaultOutputModes": [
+    "application/json",
+    "text/plain"
+  ],
+  "description": "Seller Inbound agent of the retail network (read-only): the seller-facing front door for stock coming into the network. It answers how compliant a seller is (the rolling-window compliance scorecard and its informational GOOD / WATCH / AT_RISK tier) and where an inbound stands (an inbound plan with its declared lines, or an inbound shipment with its cartons). It never changes data: onboarding or suspending sellers, planning, packing, labelling and shipping stay on the REST API.",
+  "name": "seller-inbound",
+  "provider": {
+    "organization": "IQVO",
+    "url": "https://github.com/IQVO/seller-inbound"
+  },
+  "skills": [
+    {
+      "description": "Answer one seller's rolling-window compliance scorecard from the facts this service recorded: shipments received in the window, cartons reported and received, receiptAccuracyRate (omitted when nothing was reported), discrepancies by kind, discrepancyRatePerShipment (omitted when no shipment closed), compliance violations and the derived complianceTier (GOOD, WATCH or AT_RISK), which is informational only. Arguments: sellerId (required) and window (optional: 7d or 30d, default 30d). Answers a 404 problem for an unknown seller and a 400 problem for another window. Persists nothing.",
+      "examples": [
+        "{\"skill\":\"seller_compliance\",\"arguments\":{\"sellerId\":\"seller-77\"}}",
+        "{\"skill\":\"seller_compliance\",\"arguments\":{\"sellerId\":\"seller-77\",\"window\":\"7d\"}}"
+      ],
+      "id": "seller_compliance",
+      "inputModes": [
+        "application/json"
+      ],
+      "name": "Assess a seller's compliance",
+      "tags": [
+        "seller",
+        "compliance",
+        "scorecard",
+        "read",
+        "authority:L1"
+      ]
+    },
+    {
+      "description": "Read the state of one inbound: pass planId for an inbound plan (seller, destination node, packing option, state DRAFT / CONFIRMED / CANCELLED and the declared lines in eaches) or shipmentId for an inbound shipment (plan, seller, destination node, state PLANNED / PACKING / LABELLED / SHIPPED / RECEIVED and every carton packed so far with its SSCC, contents and receipt status). Exactly one of the two is required. Answers a 404 problem when the id is unknown. Persists nothing.",
+      "examples": [
+        "{\"skill\":\"inbound_status\",\"arguments\":{\"planId\":\"pln-0f3a91\"}}",
+        "{\"skill\":\"inbound_status\",\"arguments\":{\"shipmentId\":\"shp-0f3a91\"}}"
+      ],
+      "id": "inbound_status",
+      "inputModes": [
+        "application/json"
+      ],
+      "name": "Check where an inbound stands",
+      "tags": [
+        "inbound",
+        "plan",
+        "shipment",
+        "read",
+        "authority:L1"
+      ]
+    }
+  ],
+  "version": "ad1872b-arm64"
+}

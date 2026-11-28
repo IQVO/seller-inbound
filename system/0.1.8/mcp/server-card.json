@@ -1,0 +1,20 @@
+{
+  "name": "com.retailnetwork.partner/seller-inbound",
+  "version": "0.1.8",
+  "title": "Seller Inbound MCP",
+  "description": "The seller-facing front door for stock coming into the network: sellers are onboarded and held to a compliance tier, inbound plans are confirmed, and shipments are labelled, shipped and received with discrepancies recorded.",
+  "websiteUrl": "https://iqvo.github.io/seller-inbound/",
+  "repository": {
+    "url": "https://github.com/IQVO/seller-inbound",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "http://localhost:8010/api/mcp/seller-inbound",
+      "protocolVersions": [
+        "2026-07-28"
+      ]
+    }
+  ]
+}

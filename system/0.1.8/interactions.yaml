@@ -1,0 +1,269 @@
+# seller-inbound 0.1.8 (v0.1.8, ad1872b) - System Assets & Interaction Standard v0.4
+# Interactions of seller-inbound (STANDARD.md Part B): every call this context
+# MAKES (technology + operation + business) and every event it consumes.
+#
+# Outbound rest / mcp / a2a interactions: NONE. The asyncapi states "There are
+# no synchronous calls to any neighbour" and docs/docs/ddd/use-cases.md: nothing
+# leaves the context synchronously; node, packaging, listing and demand facts
+# are read from local tables fed by Kafka (ADR 0003, ADR 0012). The only
+# invocation technology is event.publish through the transactional outbox
+# (relay in cmd/api). The MCP tools and A2A skills are read-only (L1) and run
+# no publishing use case, so no mcp/a2a trigger appears below.
+apiVersion: warehouse/interactions/v1
+application: application.yaml
+
+interactions:
+
+  # --- OnboardSeller
+  - id: onboard-seller-publish-seller-onboarded-analytics
+    technology: event.publish
+    operation:
+      asset: seller-inbound/asyncapi
+      id: publishSellerInboundAnalytics
+      effect: write
+      event: { channel: retailnetwork.seller-inbound.analytics, type: com.retailnetwork.partner.seller-inbound.seller.SellerOnboarded }
+    business:
+      capability: seller.account
+      process: seller-onboarding
+      useCase: Service
+      triggers:
+        - { kind: api, via: rest, ref: onboardSeller, actor: human:seller-operator }
+      purpose: Record that a seller account was onboarded and is ACTIVE.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- SuspendSeller
+  - id: suspend-seller-publish-seller-suspended
+    technology: event.publish
+    operation:
+      asset: seller-inbound/asyncapi
+      id: publishSellerInboundEvents
+      effect: write
+      event: { channel: retailnetwork.seller-inbound.events, type: com.retailnetwork.partner.seller-inbound.seller.SellerSuspended }
+    business:
+      capability: seller.account
+      process: seller-suspension
+      useCase: Service
+      triggers:
+        - { kind: api, via: rest, ref: suspendSeller, actor: human:seller-operator }
+      purpose: Tell offer-availability that a suspended seller's listings are to be suppressed (ADR 0013).
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ReinstateSeller
+  - id: reinstate-seller-publish-seller-reinstated
+    technology: event.publish
+    operation:
+      asset: seller-inbound/asyncapi
+      id: publishSellerInboundEvents
+      effect: write
+      event: { channel: retailnetwork.seller-inbound.events, type: com.retailnetwork.partner.seller-inbound.seller.SellerReinstated }
+    business:
+      capability: seller.account
+      process: seller-suspension
+      useCase: Service
+      triggers:
+        - { kind: api, via: rest, ref: reinstateSeller, actor: human:seller-operator }
+      purpose: Tell offer-availability that a reinstated seller's listings are to be restored (ADR 0013).
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ConfirmInboundPlan
+  - id: confirm-inbound-plan-publish-inbound-plan-confirmed-analytics
+    technology: event.publish
+    operation:
+      asset: seller-inbound/asyncapi
+      id: publishSellerInboundAnalytics
+      effect: write
+      event: { channel: retailnetwork.seller-inbound.analytics, type: com.retailnetwork.partner.seller-inbound.inboundplan.InboundPlanConfirmed }
+    business:
+      capability: inbound.plan
+      process: inbound-planning
+      useCase: Service
+      triggers:
+        - { kind: api, via: rest, ref: confirmInboundPlan, actor: human:seller }
+      purpose: Record that a seller confirmed a DRAFT inbound plan (lines in eaches, packing and placement option).
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- LabelShipment
+  - id: label-shipment-publish-inbound-shipment-labelled
+    technology: event.publish
+    operation:
+      asset: seller-inbound/asyncapi
+      id: publishSellerInboundEvents
+      effect: write
+      event: { channel: retailnetwork.seller-inbound.events, type: com.retailnetwork.partner.seller-inbound.inboundshipment.InboundShipmentLabelled }
+    business:
+      capability: inbound.shipment
+      process: inbound-shipment-labelling
+      useCase: Service
+      triggers:
+        - { kind: api, via: rest, ref: labelInboundShipment, actor: human:seller }
+      purpose: Publish the frozen carton manifest of a LABELLED inbound shipment to the vendor.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ShipInboundShipment
+  - id: ship-inbound-shipment-publish-inbound-shipment-shipped
+    technology: event.publish
+    operation:
+      asset: seller-inbound/asyncapi
+      id: publishSellerInboundEvents
+      effect: write
+      event: { channel: retailnetwork.seller-inbound.events, type: com.retailnetwork.partner.seller-inbound.inboundshipment.InboundShipmentShipped }
+    business:
+      capability: inbound.shipment
+      process: inbound-shipment-dispatch
+      useCase: Service
+      triggers:
+        - { kind: api, via: rest, ref: shipInboundShipment, actor: human:seller }
+      purpose: Tell the vendor and the network that a LABELLED shipment left the seller.
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ComputePlacementPlan
+  - id: compute-placement-plan-publish-placement-plan-suggested
+    technology: event.publish
+    operation:
+      asset: seller-inbound/asyncapi
+      id: publishSellerInboundEvents
+      effect: write
+      event: { channel: retailnetwork.seller-inbound.events, type: com.retailnetwork.partner.seller-inbound.placementplan.PlacementPlanSuggested }
+    business:
+      capability: inbound.placement-advisory
+      process: placement-advisory
+      useCase: Service
+      triggers:
+        - { kind: api, via: rest, ref: computePlacementPlan, actor: human:seller }
+      purpose: Record the advisory node split suggested to a seller for a catalogue item (ADR 0012; advisory only).
+      criticality: best-effort
+      onFailure: outbox-retry
+
+  # --- ApplyInboundReceipt
+  - id: apply-inbound-receipt-publish-inbound-discrepancy-recorded-analytics
+    technology: event.publish
+    operation:
+      asset: seller-inbound/asyncapi
+      id: publishSellerInboundAnalytics
+      effect: write
+      event: { channel: retailnetwork.seller-inbound.analytics, type: com.retailnetwork.partner.seller-inbound.inboundshipment.InboundDiscrepancyRecorded }
+    business:
+      capability: inbound.receipt
+      process: inbound-receipt
+      useCase: Service
+      triggers:
+        - { kind: event, ref: com.retailnetwork.partner.vendor-connectivity.inboundreceipt.InboundReceiptSubmitted, actor: system }
+      purpose: Record a difference between a shipment manifest and the vendor receipt (a fact, never a correction).
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: apply-inbound-receipt-publish-seller-compliance-violation-recorded-analytics
+    technology: event.publish
+    operation:
+      asset: seller-inbound/asyncapi
+      id: publishSellerInboundAnalytics
+      effect: write
+      event: { channel: retailnetwork.seller-inbound.analytics, type: com.retailnetwork.partner.seller-inbound.seller.SellerComplianceViolationRecorded }
+    business:
+      capability: inbound.receipt
+      process: inbound-receipt
+      useCase: Service
+      triggers:
+        - { kind: event, ref: com.retailnetwork.partner.vendor-connectivity.inboundreceipt.InboundReceiptSubmitted, actor: system }
+      purpose: Record a coded compliance breach reported on a received carton.
+      criticality: best-effort
+      onFailure: outbox-retry
+  - id: apply-inbound-receipt-publish-inbound-shipment-received
+    technology: event.publish
+    operation:
+      asset: seller-inbound/asyncapi
+      id: publishSellerInboundEvents
+      effect: write
+      event: { channel: retailnetwork.seller-inbound.events, type: com.retailnetwork.partner.seller-inbound.inboundshipment.InboundShipmentReceived }
+    business:
+      capability: inbound.receipt
+      process: inbound-receipt
+      useCase: Service
+      triggers:
+        - { kind: event, ref: com.retailnetwork.partner.vendor-connectivity.inboundreceipt.InboundReceiptSubmitted, actor: system }
+      purpose: Close the shipment from the vendor receipt and publish the stock received per item (ADR 0014).
+      criticality: best-effort
+      onFailure: outbox-retry
+
+subscriptions:
+  - id: consume-node-topology-node-events
+    operation:
+      asset: node-topology/asyncapi
+      id: publishNodeTopologyEvents
+      consumerOperation: receiveNodeTopologyEvents   # this repo's apis/asyncapi.yaml
+      event:
+        channel: retailnetwork.node-topology.events
+        types:
+          - com.retailnetwork.logistics.node-topology.node.NodeRegistered
+          - com.retailnetwork.logistics.node-topology.node.NodeOperationalProfileDeclared
+          - com.retailnetwork.logistics.node-topology.node.NodeActivated
+          - com.retailnetwork.logistics.node-topology.node.NodeSuspended
+          - com.retailnetwork.logistics.node-topology.node.NodeRetired
+    business:
+      capability: inbound.node-readiness
+      process: inbound-planning
+      projection: NodeViewRepository   # local NodeInboundView (node_inbound_views); no event raised
+      purpose: Know which nodes are ACTIVE, of a receiving type and what inbound limits they declare, so plans and shipments only target a node able to receive (ADR 0003).
+  - id: consume-offer-availability-catalog-packaging-events
+    operation:
+      asset: offer-availability/asyncapi
+      id: publishOfferAvailabilityEvents
+      consumerOperation: receiveOfferAvailabilityEvents   # this repo's apis/asyncapi.yaml
+      event:
+        channel: retailnetwork.offer-availability.events
+        types:
+          - com.retailnetwork.commerce.offer-availability.catalogitem.CatalogItemPackagingDeclared
+          - com.retailnetwork.commerce.offer-availability.catalogitem.CatalogItemPackLevelRetired
+    business:
+      capability: inbound.packaging
+      process: inbound-shipment-labelling
+      projection: PackagingViewRepository   # local CatalogPackagingView (catalog_pack_levels); no event raised
+      purpose: Keep the declared pack levels of each catalogue item so a case-packed carton is validated against its active CASE level and received stock resolves to eaches (ADR 0003, ADR 0014).
+  - id: consume-offer-availability-listing-availability-events
+    operation:
+      asset: offer-availability/asyncapi
+      id: publishOfferAvailabilityEvents
+      consumerOperation: receiveOfferAvailabilityEvents   # this repo's apis/asyncapi.yaml
+      event:
+        channel: retailnetwork.offer-availability.events
+        types:
+          - com.retailnetwork.commerce.offer-availability.listing.ListingAvailabilityChanged
+    business:
+      capability: inbound.placement-advisory
+      process: placement-advisory
+      projection: ListingView   # listing_availability, the declared-availability half of the demand heat; no event raised
+      purpose: Keep each node's current declared availability of an item, the evidence the placement advisory weighs against regional demand (ADR 0012).
+  - id: consume-vendor-connectivity-inbound-receipt-events
+    operation:
+      asset: vendor-connectivity/asyncapi
+      id: publishVendorConnectivityEvents
+      consumerOperation: receiveVendorConnectivityEvents   # this repo's apis/asyncapi.yaml
+      event:
+        channel: retailnetwork.vendor-connectivity.events
+        types:
+          - com.retailnetwork.partner.vendor-connectivity.inboundreceipt.InboundReceiptSubmitted
+    business:
+      capability: inbound.receipt
+      process: inbound-receipt
+      useCases: [Service]   # method ApplyInboundReceipt
+      purpose: Close an inbound shipment from the vendor's carton-level receipt, recording discrepancies and compliance violations.
+  - id: consume-order-sourcing-fulfillment-demand-events
+    operation:
+      asset: order-sourcing/asyncapi
+      id: publishOrderSourcingEvents
+      consumerOperation: receiveOrderSourcingEvents   # this repo's apis/asyncapi.yaml
+      event:
+        channel: retailnetwork.order-sourcing.events
+        types:
+          - com.retailnetwork.commerce.order-sourcing.assignment.FulfillmentReleasedToNode
+          - com.retailnetwork.commerce.order-sourcing.assignment.FulfillmentCancelled
+    business:
+      capability: inbound.placement-advisory
+      process: placement-advisory
+      projection: DemandHeatView   # demand_heat_lines; no event raised
+      purpose: Keep the item-granular demand released to each node (a re-release replaces the group's lines, a cancel removes them), summed per region by the placement advisory (ADR 0012).
