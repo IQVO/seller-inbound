@@ -22,6 +22,7 @@ type MemoryStore struct {
 	receipts   []memReceipt
 	scores     map[string]memScore
 	covers     []memCover
+	choices    []memChoice
 	// Fail, when set, is returned by the next Apply (and cleared), to drive
 	// the consumer's transient and rejection paths.
 	Fail error
@@ -94,6 +95,8 @@ func (m *MemoryStore) Apply(_ context.Context, e report.Event) (bool, error) {
 		m.applyScore(e)
 	case report.KindSellerItemCoverChanged:
 		m.applyCover(e)
+	case report.KindInboundPlacementConfirmed:
+		m.applyChoice(e)
 	default: // Validate admitted only the four kinds: this is the receipt
 		m.receipts = append(m.receipts, memReceipt{seller: e.SellerID, node: e.NodeID, at: at, lines: append([]report.ReceivedLine(nil), e.Lines...)})
 	}

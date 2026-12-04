@@ -1,0 +1,70 @@
+---
+id: get-inbound-plan-placement-options
+title: "Read the placement options of a DRAFT inbound plan (GetInboundPlanPlacementOptions)"
+description: "ADR 0023: up to three options for where the plan's stock could land, each with an effort band and a forecast coverage, ordered by `forecastCoverageBps` descending (an option without coverage last), then by `optionId`. `CURRENT` is the plan as created; `BEST_SINGLE` is the ACTIVE vendor fulfilment centre that can receive the plan's volume with the strictly highest coverage; `OPTIMIZED_SPLIT` is `NETWORK_SPLIT` (`capacity-split-v1`, ADR 0015) at the ACTIVE inbound cross-dock with the best coverage. The effort band counts the buildings that handle the shipment: `LOW` one node, `MEDIUM` two or three, `HIGH` four or more (reserved: no option reaches it). `forecastCoverageBps` is the share, in basis points rounded down, of the placement advice (ADR 0012, 14 cover days, on `basis`) the allocation meets; it is omitted when no item has advice. Only a `DRAFT` plan has options (`illegal-transition` otherwise). Opt-in: `PLACEMENT_OPTIONS_ENABLED` (default off): while off the route answers `404 not-found`."
+sidebar_label: "Read the placement options of a DRAFT inbound plan (GetInboundPlanPlacementOptions)"
+hide_title: true
+hide_table_of_contents: true
+api: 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
+sidebar_class_name: "get api-method"
+info_path: docs/api-reference/rest/seller-inbound-api
+custom_edit_url: null
+hide_send_button: true
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+import Translate from "@docusaurus/Translate";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"Read the placement options of a DRAFT inbound plan (GetInboundPlanPlacementOptions)"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"get"}
+  path={"/inbound-plans/{planId}/placement-options"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+ADR 0023: up to three options for where the plan's stock could land, each with an effort band and a forecast coverage, ordered by `forecastCoverageBps` descending (an option without coverage last), then by `optionId`. `CURRENT` is the plan as created; `BEST_SINGLE` is the ACTIVE vendor fulfilment centre that can receive the plan's volume with the strictly highest coverage; `OPTIMIZED_SPLIT` is `NETWORK_SPLIT` (`capacity-split-v1`, ADR 0015) at the ACTIVE inbound cross-dock with the best coverage. The effort band counts the buildings that handle the shipment: `LOW` one node, `MEDIUM` two or three, `HIGH` four or more (reserved: no option reaches it). `forecastCoverageBps` is the share, in basis points rounded down, of the placement advice (ADR 0012, 14 cover days, on `basis`) the allocation meets; it is omitted when no item has advice. Only a `DRAFT` plan has options (`illegal-transition` otherwise). Opt-in: `PLACEMENT_OPTIONS_ENABLED` (default off): while off the route answers `404 not-found`.
+
+<Heading
+  id={"request"}
+  as={"h2"}
+  className={"openapi-tabs__heading"}
+>
+  <Translate id="theme.openapi.request.title">Request</Translate>
+</Heading>
+
+<ParamsDetails
+  {...require("./get-inbound-plan-placement-options.ParamsDetails.json")}
+>
+  
+</ParamsDetails>
+
+<RequestSchema
+  {...require("./get-inbound-plan-placement-options.RequestSchema.json")}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  {...require("./get-inbound-plan-placement-options.StatusCodes.json")}
+>
+  
+</StatusCodes>
+
+
+      

@@ -120,6 +120,11 @@ config:
   # a node declared for its fast assortment until node-topology publishes it.
   # Empty = not rendered.
   fastAssortmentNodeVolumes: ""
+  # PLACEMENT_OPTIONS_ENABLED (ADR 0023): "true" opens GET
+  # /inbound-plans/{planId}/placement-options and POST
+  # /inbound-plans/{planId}/placement-confirmation. Empty = not rendered
+  # (binary default: off, both routes answer 404 not-found).
+  placementOptionsEnabled: ""
   # COVER_ENABLED (ADR 0021): "true" starts the daily days-of-supply job
   # (SellerItemCoverChanged, scorecard cover measure). Empty = not rendered
   # (binary default: off).

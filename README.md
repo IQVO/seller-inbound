@@ -58,7 +58,7 @@ cmd/si-projector/            analytics projector: this context's own two topics 
                              analytical Postgres (optional, ADR 0017)
 cmd/si-reports/              read-only analytics reports (GET /reports/seller-inbound-performance)
 internal/
-  domain/                    seller, inboundplan, inboundshipment, network, scorecard,
+  domain/                    seller, inboundplan, inboundshipment, network, scorecard, placementoption,
                              shared — pure business logic
   application/
     ports/                   OUT interfaces only (repos, EventPublisher, Clock)
@@ -99,13 +99,13 @@ com.retailnetwork.partner.seller-inbound.inboundshipment.InboundShipmentShipped
 com.retailnetwork.partner.seller-inbound.seller.SellerOnboarded
 ```
 
-Specified in `apis/asyncapi.yaml` — thirteen published and eleven consumed event types (counted from its `send` and `receive` operations):
+Specified in `apis/asyncapi.yaml` — fourteen published and eleven consumed event types (counted from its `send` and `receive` operations):
 
 | Topic | Direction | Messages |
 |---|---|---|
 | `retailnetwork.seller-inbound.events` | publishes (via the transactional outbox) | `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `SellerSuspended`, `SellerReinstated` (ADR 0013), `PlacementPlanSuggested` (ADR 0012), `FastAssortmentSuggested` (ADR 0020) |
-| `retailnetwork.seller-inbound.analytics` | publishes (analytics-only, via the outbox) | `SellerOnboarded`, `InboundPlanConfirmed`, `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`, `DemandForecastScored`, `SellerItemCoverChanged` (ADR 0021) |
-| both own topics above | consumed by `cmd/si-projector` (`ANALYTICS_CONSUMER_GROUP`, ADR 0017) | `InboundPlanConfirmed`, `PlacementPlanSuggested`, `InboundShipmentReceived`, `DemandForecastScored`, `SellerItemCoverChanged` (the other eight types are acknowledged and skipped) |
+| `retailnetwork.seller-inbound.analytics` | publishes (analytics-only, via the outbox) | `SellerOnboarded`, `InboundPlanConfirmed`, `InboundPlacementConfirmed` (ADR 0023), `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`, `DemandForecastScored`, `SellerItemCoverChanged` (ADR 0021) |
+| both own topics above | consumed by `cmd/si-projector` (`ANALYTICS_CONSUMER_GROUP`, ADR 0017) | `InboundPlanConfirmed`, `InboundPlacementConfirmed`, `PlacementPlanSuggested`, `InboundShipmentReceived`, `DemandForecastScored`, `SellerItemCoverChanged` (the other eight types are acknowledged and skipped) |
 | `retailnetwork.node-topology.events` | consumes (`NODE_CONSUMER_GROUP`) | `NodeRegistered`, `NodeActivated`, `NodeSuspended`, `NodeRetired`, `NodeOperationalProfileDeclared` |
 | `retailnetwork.offer-availability.events` | consumes (`CATALOG_CONSUMER_GROUP`) | `CatalogItemPackagingDeclared`, `CatalogItemPackLevelRetired`, `ListingAvailabilityChanged` (availability half of the placement `DemandHeatView`, ADR 0012) |
 | `retailnetwork.vendor-connectivity.events` | consumes (`RECEIPT_CONSUMER_GROUP`) | `InboundReceiptSubmitted` (the carton-level receipt that closes a shipment) |

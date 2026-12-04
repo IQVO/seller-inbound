@@ -57,6 +57,10 @@ const (
 	INSERT INTO seller_cover_events (event_id, seller_id, catalog_item_id, low, cover_back_days, cover_fwd_days, forward_basis, threshold_days, assessed_at)
 	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`
 
+	insertChoiceSQL = `
+	INSERT INTO placement_choices (event_id, plan_id, seller_id, kind, effort_band, forecast_coverage_bps, rehomed, confirmed_at)
+	VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`
+
 	insertLineSQL = `
 	INSERT INTO received_stock_lines (event_id, gtin, catalog_item_id, qty_eaches, seller_id, received_at)
 	VALUES ($1, $2, $3, $4, $5, $6)`
@@ -108,6 +112,9 @@ func project(ctx context.Context, tx pgx.Tx, e report.Event) error {
 	case report.KindSellerItemCoverChanged:
 		_, err := tx.Exec(ctx, insertCoverSQL, e.EventID, e.SellerID, e.CatalogItemID, e.Low, e.CoverBackDays, e.CoverFwdDays,
 			e.ForwardBasis, e.ThresholdDays, e.OccurredAt)
+		return err
+	case report.KindInboundPlacementConfirmed:
+		_, err := tx.Exec(ctx, insertChoiceSQL, e.EventID, e.SubjectID, e.SellerID, e.OptionKind, e.EffortBand, e.CoverageBps, e.Rehomed, e.OccurredAt)
 		return err
 	default:
 		return fmt.Errorf("%w %q", errUnknownKind, e.Kind)

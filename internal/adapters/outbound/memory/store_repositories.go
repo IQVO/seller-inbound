@@ -166,6 +166,20 @@ func (r *NodeViewRepository) RegionFulfillmentCenters(ctx context.Context, regio
 	return out, nil
 }
 
+// ActiveCrossDocks returns every ACTIVE INBOUND_CROSS_DOCK, ordered by node id
+// (ADR 0023).
+func (r *NodeViewRepository) ActiveCrossDocks(ctx context.Context) ([]network.Node, error) {
+	defer r.s.enter(ctx)()
+	var out []network.Node
+	for _, n := range r.s.nodes {
+		if n.Type == network.TypeInboundCrossDock && n.Status == network.NodeActive {
+			out = append(out, n)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out, nil
+}
+
 // PackagingViewRepository is the in-memory ports.PackagingViewRepository.
 type PackagingViewRepository struct{ s *Store }
 

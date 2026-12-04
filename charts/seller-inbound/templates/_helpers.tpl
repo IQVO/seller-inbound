@@ -118,6 +118,9 @@ FAST_ASSORTMENT_ENABLED: {{ . | quote }}
 {{- with .Values.config.fastAssortmentNodeVolumes }}
 FAST_ASSORTMENT_NODE_VOLUMES: {{ . | quote }}
 {{- end }}
+{{- with .Values.config.placementOptionsEnabled }}
+PLACEMENT_OPTIONS_ENABLED: {{ . | quote }}
+{{- end }}
 {{- with .Values.config.coverEnabled }}
 COVER_ENABLED: {{ . | quote }}
 {{- end }}

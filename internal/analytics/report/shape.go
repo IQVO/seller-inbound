@@ -37,6 +37,13 @@ type PerformanceRow struct {
 	AssessedItems int
 	LowCoverItems int
 	LowCoverShare *float64
+	// PlacementChoices, OptimizedSplitChoices, OptimizedSplitShare and
+	// MeanForecastCoverageBps come from WithChoices (ADR 0023); the share and the
+	// mean are nil without choices / without coverage.
+	PlacementChoices        int
+	OptimizedSplitChoices   int
+	OptimizedSplitShare     *float64
+	MeanForecastCoverageBps *float64
 }
 
 // PerformanceDays merges the three per-day aggregates into one row per UTC day

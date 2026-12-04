@@ -30,3 +30,30 @@ func (InboundPlanConfirmed) Entity() string { return Entity }
 func (e InboundPlanConfirmed) SubjectID() string { return string(e.PlanID) }
 
 var _ shared.Event = InboundPlanConfirmed{}
+
+// InboundPlacementConfirmed is raised when the seller confirms a placement
+// option of a DRAFT plan (ADR 0023). It is an analytics fact: no PII, no money.
+// CoverageBps is nil when the plan had no advice to measure against.
+type InboundPlacementConfirmed struct {
+	shared.Header
+	PlanID       ID
+	SellerID     string
+	OptionID     string
+	Kind         string
+	EffortBand   string
+	CoverageBps  *int
+	OfferedKinds []string
+	Basis        string
+	Rehomed      bool
+}
+
+// EventName returns "InboundPlacementConfirmed".
+func (InboundPlacementConfirmed) EventName() string { return "InboundPlacementConfirmed" }
+
+// Entity returns "inboundplan".
+func (InboundPlacementConfirmed) Entity() string { return Entity }
+
+// SubjectID returns the planId.
+func (e InboundPlacementConfirmed) SubjectID() string { return string(e.PlanID) }
+
+var _ shared.Event = InboundPlacementConfirmed{}

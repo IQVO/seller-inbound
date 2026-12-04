@@ -36,6 +36,10 @@ type Config struct {
 	// threshold T (LOW_COVER_DAYS; 0 = 28).
 	CoverEnabled bool
 	LowCoverDays int
+	// PlacementOptionsEnabled turns the placement options of an inbound plan
+	// on (PLACEMENT_OPTIONS_ENABLED; default off: both routes answer not-found,
+	// ADR 0023).
+	PlacementOptionsEnabled bool
 }
 
 // DefaultSsccIssueAttempts is the default of Config.SsccIssueAttempts.

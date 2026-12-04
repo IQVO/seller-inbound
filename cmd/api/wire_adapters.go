@@ -92,5 +92,5 @@ func postgresAdapters(pool *pgxpool.Pool, issuer *sscc.Issuer) adapters {
 func buildService(ad adapters, rt runtimeEnv, logger *slog.Logger) *usecases.Service {
 	return usecases.New(ad.deps, usecases.Config{Logger: logger, PlacementBasisDefault: rt.placementBasis,
 		FastAssortmentEnabled: rt.fastAssortmentEnabled, FastAssortmentVolumes: rt.fastAssortmentVolumes,
-		CoverEnabled: rt.coverEnabled, LowCoverDays: rt.lowCoverDays})
+		CoverEnabled: rt.coverEnabled, LowCoverDays: rt.lowCoverDays, PlacementOptionsEnabled: rt.placementOptionsEnabled})
 }

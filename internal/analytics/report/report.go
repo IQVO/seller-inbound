@@ -30,6 +30,8 @@ const (
 	KindDemandForecastScored Kind = "DemandForecastScored"
 	// KindSellerItemCoverChanged is on retailnetwork.seller-inbound.analytics (ADR 0021).
 	KindSellerItemCoverChanged Kind = "SellerItemCoverChanged"
+	// KindInboundPlacementConfirmed is on retailnetwork.seller-inbound.analytics (ADR 0023).
+	KindInboundPlacementConfirmed Kind = "InboundPlacementConfirmed"
 )
 
 // ReceivedLine is one item of an InboundShipmentReceived `received` array: the
@@ -87,6 +89,13 @@ type Event struct {
 	CoverFwdDays  float64
 	ForwardBasis  string
 	ThresholdDays int
+
+	// InboundPlacementConfirmed (ADR 0023): the option the seller chose.
+	// SubjectID is the plan; CoverageBps is nil when the plan had no advice.
+	OptionKind  string
+	EffortBand  string
+	CoverageBps *int
+	Rehomed     bool
 }
 
 // Projection is the WRITER port: Apply records the event id and projects the
@@ -129,6 +138,10 @@ type Reader interface {
 	// are low, taking the LATEST event of each pair up to the end of that day
 	// (a pair last changed before the range still counts), ordered by day.
 	CoverDays(ctx context.Context, r Range) ([]DayCover, error)
+	// ChoiceDays answers, per UTC day that has an InboundPlacementConfirmed in the
+	// range, the choices, the optimized-split ones and the coverage sum and
+	// count of those that carry a coverage (ADR 0023), ordered by day.
+	ChoiceDays(ctx context.Context, r Range) ([]DayChoices, error)
 	// LastEventAt is the CloudEvents time of the newest event the projection
 	// applied (nil while it applied none): the basis of the freshness lag.
 	LastEventAt(ctx context.Context) (*time.Time, error)
@@ -170,4 +183,15 @@ type DayCover struct {
 	Day      time.Time
 	Assessed int
 	Low      int
+}
+
+// DayChoices is what the store counts for one UTC day (ADR 0023): the placement
+// choices, how many were the optimized split, and the sum and count of the
+// forecast coverage (basis points) of the choices that carry one.
+type DayChoices struct {
+	Day           time.Time
+	Choices       int
+	Optimized     int
+	CoverageSum   int
+	CoverageCount int
 }
