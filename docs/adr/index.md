@@ -35,3 +35,4 @@ The *Status* column is copied from each ADR's own `## Status` section.
 | [0019](./0019-demand-forecast-and-the-event-calendar.md) | Demand forecast and the event calendar | Proposed (2026-12-04); amends 0012 and 0017 |
 | [0020](./0020-fast-node-assortment-advisory.md) | Fast-node assortment advisory | Proposed (2026-12-04); builds on 0012 and 0019 |
 | [0021](./0021-capacity-outlook-and-days-of-supply.md) | Capacity outlook and days of supply | Proposed (2026-12-04); amends 0005 and 0015 |
+| [0022](./0022-placement-availability-is-per-owner.md) | Placement availability is per owner | Proposed (2026-12-04); amends 0012 |
