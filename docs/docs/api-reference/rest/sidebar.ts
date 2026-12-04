@@ -74,6 +74,18 @@ const sidebar: SidebarsConfig = {
         },
         {
           type: "doc",
+          id: "api-reference/rest/get-inbound-plan-placement-options",
+          label: "Read the placement options of a DRAFT inbound plan (GetInboundPlanPlacementOptions)",
+          className: "api-method get",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/confirm-inbound-plan-placement",
+          label: "Confirm a placement option of a DRAFT inbound plan (ConfirmInboundPlanPlacement)",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
           id: "api-reference/rest/cancel-inbound-plan",
           label: "Cancel an inbound plan (CancelInboundPlan)",
           className: "api-method post",

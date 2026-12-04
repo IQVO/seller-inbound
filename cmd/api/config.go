@@ -43,6 +43,9 @@ type runtimeEnv struct {
 	// lowCoverDays is its threshold (LOW_COVER_DAYS, ADR 0021).
 	coverEnabled bool
 	lowCoverDays int
+	// placementOptionsEnabled opens the placement options routes of an inbound
+	// plan (PLACEMENT_OPTIONS_ENABLED, ADR 0023).
+	placementOptionsEnabled bool
 }
 
 // loadRuntime validates the environment before anything is opened or bound.
@@ -71,6 +74,9 @@ func loadRuntime(env func(string) string) (runtimeEnv, error) {
 		return runtimeEnv{}, err
 	}
 	if err := loadCover(env, &rt); err != nil {
+		return runtimeEnv{}, err
+	}
+	if err := loadPlacementOptions(env, &rt); err != nil {
 		return runtimeEnv{}, err
 	}
 	rt.ssccPrefix = strings.TrimSpace(env("SSCC_COMPANY_PREFIX"))

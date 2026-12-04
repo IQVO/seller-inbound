@@ -451,6 +451,115 @@ paths:
           $ref: '#/components/responses/StateConflict'
         '500':
           $ref: '#/components/responses/InternalError'
+  /inbound-plans/{planId}/placement-options:
+    get:
+      tags:
+      - Inbound Plans
+      operationId: getInboundPlanPlacementOptions
+      summary: Read the placement options of a DRAFT inbound plan (GetInboundPlanPlacementOptions)
+      x-pagination-exempt: view
+      description: >-
+        ADR 0023: up to three options for where the plan's stock could land, each with an effort band and a
+        forecast coverage, ordered by `forecastCoverageBps` descending (an option without coverage last), then by
+        `optionId`. `CURRENT` is the plan as created; `BEST_SINGLE` is the ACTIVE vendor fulfilment centre that can
+        receive the plan's volume with the strictly highest coverage; `OPTIMIZED_SPLIT` is `NETWORK_SPLIT`
+        (`capacity-split-v1`, ADR 0015) at the ACTIVE inbound cross-dock with the best coverage. The effort band
+        counts the buildings that handle the shipment: `LOW` one node, `MEDIUM` two or three, `HIGH` four or more
+        (reserved: no option reaches it). `forecastCoverageBps` is the share, in basis points rounded down, of the
+        placement advice (ADR 0012, 14 cover days, on `basis`) the allocation meets; it is omitted when no item has
+        advice. Only a `DRAFT` plan has options (`illegal-transition` otherwise). Opt-in:
+        `PLACEMENT_OPTIONS_ENABLED` (default off): while off the route answers `404 not-found`.
+      parameters:
+      - $ref: '#/components/parameters/PlanIdPath'
+      responses:
+        '200':
+          description: The options of the plan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfferedPlacementOptions'
+              example:
+                planId: pln-0f3a91
+                basis: demand-heat-v1
+                options:
+                - optionId: OPTIMIZED_SPLIT:ixd-1
+                  kind: OPTIMIZED_SPLIT
+                  placementOption: NETWORK_SPLIT
+                  destinationNodeId: ixd-1
+                  recipientNodeIds:
+                  - fc-a
+                  - fc-b
+                  effortBand: MEDIUM
+                  forecastCoverageBps: 10000
+                  coveredRegions:
+                  - reg-east
+                  capacityEnforced: true
+                  current: false
+                - optionId: CURRENT
+                  kind: CURRENT
+                  placementOption: SELLER_SPLIT
+                  destinationNodeId: ixd-1
+                  recipientNodeIds:
+                  - ixd-1
+                  effortBand: LOW
+                  forecastCoverageBps: 0
+                  coveredRegions: []
+                  capacityEnforced: true
+                  current: true
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/StateConflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /inbound-plans/{planId}/placement-confirmation:
+    post:
+      tags:
+      - Inbound Plans
+      operationId: confirmInboundPlanPlacement
+      summary: Confirm a placement option of a DRAFT inbound plan (ConfirmInboundPlanPlacement)
+      description: >-
+        ADR 0023: the seller picks one of the options of `GET .../placement-options`. The options are recomputed
+        and an `optionId` no longer offered is `409 placement-option-stale` (read the options again). For an option
+        other than the plan's current one the DRAFT plan is RE-HOMED in one transaction: its destination, placement
+        option, redistribution and recorded basis change, the reservation of the plan's creation month moves from
+        the old destination to the new one and the capacity is re-checked (`inbound-capacity-exceeded` leaves the
+        old reservation untouched). Choosing the current option records the choice and changes nothing. Publishes
+        `InboundPlacementConfirmed` (analytics). It does NOT confirm the plan: `POST .../confirmations` stays the
+        only door to `CONFIRMED`. The route name is singular because the choice is one-shot, unlike the plural
+        `confirmations` and `cancellations` of the plan. Opt-in: `PLACEMENT_OPTIONS_ENABLED` (default off): while
+        off the route answers `404 not-found`.
+      parameters:
+      - $ref: '#/components/parameters/PlanIdPath'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlacementChoiceRequest'
+            example:
+              optionId: OPTIMIZED_SPLIT:ixd-1
+      responses:
+        '200':
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          description: The choice and the plan as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlacementChoice'
+        '400':
+          $ref: '#/components/responses/IdempotencyKeyProblem'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/StateConflict'
+        '422':
+          $ref: '#/components/responses/ValidationProblem'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /inbound-plans/{planId}/cancellations:
     post:
       tags:
@@ -1292,6 +1401,7 @@ paths:
         - `shipments_received`: `InboundShipmentReceived` events of the day (`receivedAt`).
         - `received_eaches` and `received_item_count`: the eaches and the distinct GTINs of EVERY `received` line of the day's receipts (ADR 0014). `received_by_item` lists at most 10 of them, most eaches first, ties by GTIN; `publications` is the number of receipts that listed the GTIN, `catalog_item_id` is present when a line of that day resolved it. A receipt published before ADR 0014 has no lines.
         - `advisory_to_receipt_samples`, `advisory_to_receipt_p50_seconds`, `advisory_to_receipt_p95_seconds`: for every received line that resolved its `catalogItemId`, the seconds from the LATEST placement advisory of the same seller and item at or before the receipt to the receipt (continuous percentiles); a line without such an advisory is not a sample. Nothing in the own facts links an advisory to a shipment, so this is the time since the seller's latest advice about the item, not a causal lead time. Both percentiles are `null` on a day without a sample.
+        - `placement_choices`, `optimized_split_choices`, `optimized_split_share`, `mean_forecast_coverage_bps` (ADR 0023): from the `InboundPlacementConfirmed` events of the day, how many placement confirmations, how many of the `OPTIMIZED_SPLIT` option, that share (four decimals; `null` without choices) and the mean `forecastCoverageBps` of the choices that carry one (two decimals; `null` without coverage). Empty while `PLACEMENT_OPTIONS_ENABLED` is off.
         - `assessed_items`, `low_cover_items`, `low_cover_share` (ADR 0021): from the `SellerItemCoverChanged` events, the (seller, item) pairs whose LATEST state at the end of the day is assessed, how many of those are low on cover, and their share (four decimals; `null` when none is assessed). A pair last changed before the range still counts; a day with no cover event shows 0, 0 and `null` (or is absent when it has no other fact either). Empty while `COVER_ENABLED` is off.
 
         Not reported, because this context publishes no event for it: inbound capacity allocations granted or refused and the reasons of a refusal (the capacity gate answers `inbound-capacity-exceeded` and publishes nothing).
@@ -1329,6 +1439,10 @@ paths:
                   assessed_items: 8
                   low_cover_items: 2
                   low_cover_share: 0.25
+                  placement_choices: 4
+                  optimized_split_choices: 1
+                  optimized_split_share: 0.25
+                  mean_forecast_coverage_bps: 6666.67
         '400':
           $ref: '#/components/responses/InvalidReportRange'
         '500':
@@ -1515,7 +1629,7 @@ components:
             detail: an unexpected error occurred
             instance: /inbound-plans
     StateConflict:
-      description: 'The write conflicts with the state of a resource. Problem types: `seller-exists`, `seller-suspended` (`ErrSellerSuspended`), `node-cannot-receive` (`ErrNodeCannotReceive`), `node-not-fast` (`ErrNodeNotFast`, ADR 0020), `sscc-not-unique`
+      description: 'The write conflicts with the state of a resource. Problem types: `seller-exists`, `seller-suspended` (`ErrSellerSuspended`), `node-cannot-receive` (`ErrNodeCannotReceive`), `node-not-fast` (`ErrNodeNotFast`, ADR 0020), `placement-option-stale` (`ErrPlacementOptionStale`, ADR 0023), `sscc-not-unique`
         (`ErrSsccNotUnique`), `shipment-not-labelled` (`ErrShipmentNotLabelled`), `illegal-transition` and `concurrent-update` (optimistic-concurrency conflict; re-read and retry), and `idempotency-key-reused` (the `Idempotency-Key` was already used with a different method, path or body; a client bug, do not retry).'
       content:
         application/problem+json:
@@ -2826,6 +2940,10 @@ components:
       - assessed_items
       - low_cover_items
       - low_cover_share
+      - placement_choices
+      - optimized_split_choices
+      - optimized_split_share
+      - mean_forecast_coverage_bps
       properties:
         day:
           type: string
@@ -2879,6 +2997,139 @@ components:
           minimum: 0
           maximum: 1
           description: '`low_cover_items / assessed_items`, four decimals; null when `assessed_items` is 0.'
+        placement_choices:
+          type: integer
+          minimum: 0
+          description: Placement confirmations of the day (ADR 0023), from `InboundPlacementConfirmed`.
+        optimized_split_choices:
+          type: integer
+          minimum: 0
+          description: Of those, the choices of the `OPTIMIZED_SPLIT` option.
+        optimized_split_share:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 1
+          description: '`optimized_split_choices / placement_choices`, four decimals; null without choices.'
+        mean_forecast_coverage_bps:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 10000
+          description: Mean `forecastCoverageBps` of the day's choices that carry one, two decimals; null without coverage.
+    OfferedPlacementOption:
+      type: object
+      required:
+      - optionId
+      - kind
+      - placementOption
+      - destinationNodeId
+      - recipientNodeIds
+      - effortBand
+      - coveredRegions
+      - capacityEnforced
+      - current
+      properties:
+        optionId:
+          type: string
+          description: '`CURRENT`, `BEST_SINGLE:<nodeId>` or `OPTIMIZED_SPLIT:<crossDockNodeId>`; deterministic.'
+        kind:
+          type: string
+          enum:
+          - CURRENT
+          - BEST_SINGLE
+          - OPTIMIZED_SPLIT
+        placementOption:
+          type: string
+          enum:
+          - SELLER_SPLIT
+          - NETWORK_SPLIT
+        destinationNodeId:
+          type: string
+        recipientNodeIds:
+          type: array
+          description: The nodes that receive the plan's stock, sorted.
+          items:
+            type: string
+        effortBand:
+          type: string
+          enum:
+          - LOW
+          - MEDIUM
+          - HIGH
+          description: How many buildings handle the shipment; `HIGH` is reserved.
+        forecastCoverageBps:
+          type: integer
+          minimum: 0
+          maximum: 10000
+          description: Share of the placement advice the allocation meets, basis points rounded down; omitted when no item has advice.
+        coveredRegions:
+          type: array
+          items:
+            type: string
+        capacityEnforced:
+          type: boolean
+        current:
+          type: boolean
+    OfferedPlacementOptions:
+      type: object
+      required:
+      - planId
+      - basis
+      - options
+      properties:
+        planId:
+          type: string
+        basis:
+          type: string
+          enum:
+          - demand-heat-v1
+          - demand-forecast-v1
+        options:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/OfferedPlacementOption'
+    PlacementChoiceRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - optionId
+      properties:
+        optionId:
+          type: string
+    PlacementChoice:
+      type: object
+      required:
+      - planId
+      - optionId
+      - kind
+      - effortBand
+      - rehomed
+      - plan
+      properties:
+        planId:
+          type: string
+        optionId:
+          type: string
+        kind:
+          type: string
+          enum:
+          - CURRENT
+          - BEST_SINGLE
+          - OPTIMIZED_SPLIT
+        effortBand:
+          type: string
+          enum:
+          - LOW
+          - MEDIUM
+          - HIGH
+        rehomed:
+          type: boolean
+          description: False when the chosen option was the plan's current one.
+        plan:
+          $ref: '#/components/schemas/InboundPlan'
     ReceivedItem:
       type: object
       required:

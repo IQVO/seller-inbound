@@ -76,6 +76,7 @@ func TestEveryProblemTypeHasTheClassTheADRDecided(t *testing.T) {
 		"seller-exists":                 classRetryable,
 		"node-cannot-receive":           classRetryable,
 		"node-not-fast":                 classRetryable, // depends on the node's event-fed profile and the opt-in switch
+		"placement-option-stale":        classRetryable, // the offered options move with capacity, the forecast and the node views
 		"sscc-not-unique":               classRetryable,
 		"shipment-not-labelled":         classRetryable,
 		"illegal-transition":            classRetryable,

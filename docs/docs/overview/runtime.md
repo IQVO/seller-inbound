@@ -40,6 +40,7 @@ absolute http(s) URL the card advertises) is mandatory; the chart deploys it beh
 | `FAST_ASSORTMENT_NODE_VOLUMES` | empty | `nodeId=dm3,nodeId=dm3`: the fast assortment volume a node declared, until node-topology publishes `fastAssortmentVolumeDm3` (ADR 0020); the node's own declaration wins. A malformed or duplicate entry is a boot error. |
 | `COVER_ENABLED` | `false` | Starts the daily days-of-supply job (ADR 0021): `SellerItemCoverChanged` and the scorecard cover measure. Off: no job, no event, the scorecard cover fields stay 0. A value that is not a boolean is a boot error. |
 | `LOW_COVER_DAYS` | `28` | The low-cover threshold T in days, 1 to 365 (ADR 0021): an item is low when both its trailing and its forecast look are under T. Any other value is a boot error. |
+| `PLACEMENT_OPTIONS_ENABLED` | `false` | Opens `GET /inbound-plans/{planId}/placement-options` and `POST /inbound-plans/{planId}/placement-confirmation` (ADR 0023). Off: both answer `404 not-found` and a plan flows exactly as before. A value that is not a boolean is a boot error. |
 | `HTTP_ADDR` | `:8080` | Listen address. |
 | `OUTBOX_RELAY_INTERVAL` | `1s` | Poll interval of the relay (Go duration or seconds). |
 | `OUTBOX_MAX_ATTEMPTS` | `20` | Failures before the relay excludes a row; `0` = unlimited. |

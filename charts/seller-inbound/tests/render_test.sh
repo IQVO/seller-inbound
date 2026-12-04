@@ -29,7 +29,8 @@ everything=(--set config.outboxRelayInterval=2s --set config.shutdownDrainDelay=
   --set config.ssccExtensionDigit=3
   --set-string config.forecastEnabled=true --set config.placementBasisDefault=demand-forecast-v1
   --set-string config.fastAssortmentEnabled=true --set-string config.fastAssortmentNodeVolumes=fc-a=5000
-  --set-string config.coverEnabled=true --set-string config.lowCoverDays=14)
+  --set-string config.coverEnabled=true --set-string config.lowCoverDays=14
+  --set-string config.placementOptionsEnabled=true)
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
@@ -102,10 +103,10 @@ for kv in 'KAFKA_BROKERS=kafka.example.invalid:9092' 'EVENT_PUBLISHER=kafka' \
   grep -q "^  ${kv%%=*}: \"${kv#*=}\"" <<<"$configmap" || fail "the ConfigMap does not carry $kv"
 done
 # Optional values are absent by default (the binary's own defaults apply) and rendered when set.
-for var in SSCC_EXTENSION_DIGIT OUTBOX_RELAY_INTERVAL SHUTDOWN_DRAIN_DELAY FORECAST_ENABLED PLACEMENT_BASIS_DEFAULT FAST_ASSORTMENT_ENABLED FAST_ASSORTMENT_NODE_VOLUMES COVER_ENABLED LOW_COVER_DAYS; do
+for var in SSCC_EXTENSION_DIGIT OUTBOX_RELAY_INTERVAL SHUTDOWN_DRAIN_DELAY FORECAST_ENABLED PLACEMENT_BASIS_DEFAULT FAST_ASSORTMENT_ENABLED FAST_ASSORTMENT_NODE_VOLUMES COVER_ENABLED LOW_COVER_DAYS PLACEMENT_OPTIONS_ENABLED; do
   if grep -q "name: $var\$" <<<"$api_deployment"; then fail "$var must not be rendered by default"; fi
 done
-for kv in SSCC_EXTENSION_DIGIT=3 OUTBOX_RELAY_INTERVAL=2s SHUTDOWN_DRAIN_DELAY=8s FORECAST_ENABLED=true PLACEMENT_BASIS_DEFAULT=demand-forecast-v1 FAST_ASSORTMENT_ENABLED=true FAST_ASSORTMENT_NODE_VOLUMES=fc-a=5000 COVER_ENABLED=true LOW_COVER_DAYS=14; do
+for kv in SSCC_EXTENSION_DIGIT=3 OUTBOX_RELAY_INTERVAL=2s SHUTDOWN_DRAIN_DELAY=8s FORECAST_ENABLED=true PLACEMENT_BASIS_DEFAULT=demand-forecast-v1 FAST_ASSORTMENT_ENABLED=true FAST_ASSORTMENT_NODE_VOLUMES=fc-a=5000 COVER_ENABLED=true LOW_COVER_DAYS=14 PLACEMENT_OPTIONS_ENABLED=true; do
   [[ "$(env_value "$full_deployment" "${kv%%=*}")" == "${kv#*=}" ]] || fail "the api Deployment does not render $kv when set"
 done
 # DATABASE_URL comes from a Secret, never from the ConfigMap; MIGRATIONS_DATABASE_URL is optional.

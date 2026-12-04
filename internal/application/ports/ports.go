@@ -69,6 +69,9 @@ type NodeViewRepository interface {
 	// region, ordered by node id (ADR 0015): the candidates a NETWORK_SPLIT
 	// plan's redistribution is computed from.
 	RegionFulfillmentCenters(ctx context.Context, regionID string) ([]network.Node, error)
+	// ActiveCrossDocks returns every ACTIVE INBOUND_CROSS_DOCK the view holds,
+	// ordered by node id (ADR 0023): the candidates of an optimized split.
+	ActiveCrossDocks(ctx context.Context) ([]network.Node, error)
 }
 
 // PackagingViewRepository stores the CatalogPackagingView read model (upsert).

@@ -35,6 +35,8 @@ func runContract(t *testing.T, newStore func(t *testing.T) store) {
 	t.Run("an invalid score is rejected", func(t *testing.T) { contractForecastRejected(t, newStore(t)) })
 	t.Run("cover state per day", func(t *testing.T) { contractCoverDays(t, newStore(t)) })
 	t.Run("an invalid cover event is rejected", func(t *testing.T) { contractCoverRejected(t, newStore(t)) })
+	t.Run("placement choices per day", func(t *testing.T) { contractPlacementChoices(t, newStore(t)) })
+	t.Run("an invalid placement choice is rejected", func(t *testing.T) { contractChoiceRejected(t, newStore(t)) })
 }
 
 var (

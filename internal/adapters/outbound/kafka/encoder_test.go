@@ -47,6 +47,7 @@ func labelledCartons() []inboundshipment.Carton {
 // TestEncoder_GoldenWireFormatOfEveryPublishedEvent pins the exact bytes of
 // every published event with its topic and key.
 func TestEncoder_GoldenWireFormatOfEveryPublishedEvent(t *testing.T) {
+	bps := 8750
 	cases := []struct {
 		ev                                shared.Event
 		entity, event, key, stream, topic string
@@ -145,6 +146,17 @@ func TestEncoder_GoldenWireFormatOfEveryPublishedEvent(t *testing.T) {
 			"seller", "SellerItemCoverChanged", "S-1", "analytics", TopicAnalytics,
 			`{"sellerId":"S-1","catalogItemId":"item-1","low":true,"coverBackDays":20,"coverForwardDays":9.33,` +
 				`"forwardBasis":"FORECAST","thresholdDays":28,"assessedAt":"2026-10-24T13:00:00Z"}`},
+		{inboundplan.InboundPlacementConfirmed{Header: hdr(), PlanID: "pln-1", SellerID: "S-1", OptionID: "OPTIMIZED_SPLIT:ixd-1", Kind: "OPTIMIZED_SPLIT",
+			EffortBand: "MEDIUM", CoverageBps: &bps, OfferedKinds: []string{"CURRENT", "OPTIMIZED_SPLIT"}, Basis: "demand-heat-v1", Rehomed: true},
+			"inboundplan", "InboundPlacementConfirmed", "pln-1", "analytics", TopicAnalytics,
+			`{"planId":"pln-1","sellerId":"S-1","optionId":"OPTIMIZED_SPLIT:ixd-1","kind":"OPTIMIZED_SPLIT","effortBand":"MEDIUM",` +
+				`"forecastCoverageBps":8750,"offeredKinds":["CURRENT","OPTIMIZED_SPLIT"],"basis":"demand-heat-v1","rehomed":true,` +
+				`"confirmedAt":"2026-10-24T13:00:00Z"}`},
+		{inboundplan.InboundPlacementConfirmed{Header: hdr(), PlanID: "pln-2", SellerID: "S-1", OptionID: "CURRENT", Kind: "CURRENT",
+			EffortBand: "LOW", Basis: "demand-heat-v1"},
+			"inboundplan", "InboundPlacementConfirmed", "pln-2", "analytics", TopicAnalytics,
+			`{"planId":"pln-2","sellerId":"S-1","optionId":"CURRENT","kind":"CURRENT","effortBand":"LOW",` +
+				`"offeredKinds":[],"basis":"demand-heat-v1","rehomed":false,"confirmedAt":"2026-10-24T13:00:00Z"}`},
 	}
 	for _, c := range cases {
 		msgs, err := encoder().Encode(c.ev)

@@ -80,6 +80,8 @@ func NewRouter(s *Server, logger *slog.Logger, serviceName string) http.Handler 
 	r.Method(http.MethodPost, "/inbound-plans/{planId}/confirmations", write(s.handleConfirmPlan))
 	r.Method(http.MethodPost, "/inbound-plans/{planId}/cancellations", write(s.handleCancelPlan))
 	r.Get("/inbound-plans/{planId}", s.handleGetPlan)
+	r.Get("/inbound-plans/{planId}/placement-options", s.handleGetPlacementOptions)
+	r.Method(http.MethodPost, "/inbound-plans/{planId}/placement-confirmation", write(s.handleChoosePlacement))
 	r.Method(http.MethodPost, "/inbound-plans/{planId}/shipments", write(s.handleCreateShipment))
 	r.Method(http.MethodPost, "/inbound-shipments/{shipmentId}/cartons", write(s.handleAddCarton))
 	r.Method(http.MethodPost, "/inbound-shipments/{shipmentId}/labels", write(s.handleLabelShipment))

@@ -57,6 +57,8 @@ func (e Event) kindMissing() string {
 		return e.scoreMissing()
 	case KindSellerItemCoverChanged:
 		return e.coverMissing()
+	case KindInboundPlacementConfirmed:
+		return e.choiceMissing()
 	default:
 		return "a known kind"
 	}

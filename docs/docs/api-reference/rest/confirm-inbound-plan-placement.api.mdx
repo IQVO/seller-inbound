@@ -1,0 +1,70 @@
+---
+id: confirm-inbound-plan-placement
+title: "Confirm a placement option of a DRAFT inbound plan (ConfirmInboundPlanPlacement)"
+description: "ADR 0023: the seller picks one of the options of `GET .../placement-options`. The options are recomputed and an `optionId` no longer offered is `409 placement-option-stale` (read the options again). For an option other than the plan's current one the DRAFT plan is RE-HOMED in one transaction: its destination, placement option, redistribution and recorded basis change, the reservation of the plan's creation month moves from the old destination to the new one and the capacity is re-checked (`inbound-capacity-exceeded` leaves the old reservation untouched). Choosing the current option records the choice and changes nothing. Publishes `InboundPlacementConfirmed` (analytics). It does NOT confirm the plan: `POST .../confirmations` stays the only door to `CONFIRMED`. The route name is singular because the choice is one-shot, unlike the plural `confirmations` and `cancellations` of the plan. Opt-in: `PLACEMENT_OPTIONS_ENABLED` (default off): while off the route answers `404 not-found`."
+sidebar_label: "Confirm a placement option of a DRAFT inbound plan (ConfirmInboundPlanPlacement)"
+hide_title: true
+hide_table_of_contents: true
+api: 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
+sidebar_class_name: "post api-method"
+info_path: docs/api-reference/rest/seller-inbound-api
+custom_edit_url: null
+hide_send_button: true
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+import Translate from "@docusaurus/Translate";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"Confirm a placement option of a DRAFT inbound plan (ConfirmInboundPlanPlacement)"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"post"}
+  path={"/inbound-plans/{planId}/placement-confirmation"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+ADR 0023: the seller picks one of the options of `GET .../placement-options`. The options are recomputed and an `optionId` no longer offered is `409 placement-option-stale` (read the options again). For an option other than the plan's current one the DRAFT plan is RE-HOMED in one transaction: its destination, placement option, redistribution and recorded basis change, the reservation of the plan's creation month moves from the old destination to the new one and the capacity is re-checked (`inbound-capacity-exceeded` leaves the old reservation untouched). Choosing the current option records the choice and changes nothing. Publishes `InboundPlacementConfirmed` (analytics). It does NOT confirm the plan: `POST .../confirmations` stays the only door to `CONFIRMED`. The route name is singular because the choice is one-shot, unlike the plural `confirmations` and `cancellations` of the plan. Opt-in: `PLACEMENT_OPTIONS_ENABLED` (default off): while off the route answers `404 not-found`.
+
+<Heading
+  id={"request"}
+  as={"h2"}
+  className={"openapi-tabs__heading"}
+>
+  <Translate id="theme.openapi.request.title">Request</Translate>
+</Heading>
+
+<ParamsDetails
+  {...require("./confirm-inbound-plan-placement.ParamsDetails.json")}
+>
+  
+</ParamsDetails>
+
+<RequestSchema
+  {...require("./confirm-inbound-plan-placement.RequestSchema.json")}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  {...require("./confirm-inbound-plan-placement.StatusCodes.json")}
+>
+  
+</StatusCodes>
+
+
+      

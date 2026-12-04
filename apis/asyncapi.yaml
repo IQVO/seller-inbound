@@ -21,7 +21,7 @@ info:
     Event catalog for the **seller-inbound** bounded context of the retail network (partner tier): the seller-facing front door for stock coming into the network.
     The REST contract is `apis/openapi.yaml`.
 
-    **Published.** Thirteen types. `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `PlacementPlanSuggested`, `FastAssortmentSuggested`, `SellerSuspended` and `SellerReinstated` go ONLY to `retailnetwork.seller-inbound.events` (the seller status events are integration facts since ADR 0013); the other six (`SellerOnboarded`, `InboundPlanConfirmed`, `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`, `DemandForecastScored`, `SellerItemCoverChanged`) go ONLY to `retailnetwork.seller-inbound.analytics` (the model marks them analytics only). Every event leaves through a **transactional outbox**: the aggregate row and the already-encoded events are written in ONE database transaction and an always-on relay drains them to Kafka (at-least-once; the CloudEvents `id` is stored with the outbox row, so a retry republishes the same `id`).
+    **Published.** Fourteen types. `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `PlacementPlanSuggested`, `FastAssortmentSuggested`, `SellerSuspended` and `SellerReinstated` go ONLY to `retailnetwork.seller-inbound.events` (the seller status events are integration facts since ADR 0013); the other seven (`SellerOnboarded`, `InboundPlanConfirmed`, `InboundPlacementConfirmed`, `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`, `DemandForecastScored`, `SellerItemCoverChanged`) go ONLY to `retailnetwork.seller-inbound.analytics` (the model marks them analytics only). Every event leaves through a **transactional outbox**: the aggregate row and the already-encoded events are written in ONE database transaction and an always-on relay drains them to Kafka (at-least-once; the CloudEvents `id` is stored with the outbox row, so a retry republishes the same `id`).
 
     **Consumed.** Eleven types from four producers (ADR 0003, ADR 0012): node-topology `NodeRegistered`, `NodeOperationalProfileDeclared`, `NodeActivated`, `NodeSuspended`, `NodeRetired` (local NodeInboundView); offer-availability `CatalogItemPackagingDeclared`, `CatalogItemPackLevelRetired` (local CatalogPackagingView), `ListingAvailabilityChanged` (DemandHeatView, the declared-availability half); order-sourcing `FulfillmentReleasedToNode`, `FulfillmentCancelled` (DemandHeatView, the demand half); vendor-connectivity `InboundReceiptSubmitted`. Each is deduplicated on the CloudEvents `id` in the `processed_events` inbox table and dispatched on the full `type`; a message that is not a valid CloudEvents 1.0 envelope is skipped with a WARN and a type this context does not act on is ignored (both are committed past). `data` is decoded tolerantly (unknown fields are ignored). Offsets are committed only after the handler succeeded; a transient failure retries the same message with capped exponential backoff, and a payload that can never be applied (a value the domain refuses, a forbidden transition, an unknown shipment) or an exhausted retry budget is dead-lettered to `<topic>.dlq` with the headers `x-dlq-source-topic`, `x-dlq-source-partition`, `x-dlq-source-offset`, `x-dlq-error` and `x-dlq-failed-at`. The consumed `data` below lists only the fields this context relies on. There are no synchronous calls to any neighbour.
 
@@ -61,7 +61,7 @@ channels:
   sellerInboundAnalytics:
     address: retailnetwork.seller-inbound.analytics
     title: seller-inbound analytics topic
-    description: Analytics-only events. No other context consumes them; this context's own analytics projector (`cmd/si-projector`, consumer group `ANALYTICS_CONSUMER_GROUP`, ADR 0017) reads `InboundPlanConfirmed`, `DemandForecastScored` and `SellerItemCoverChanged` from here, together with the events topic, into a separate analytical database.
+    description: Analytics-only events. No other context consumes them; this context's own analytics projector (`cmd/si-projector`, consumer group `ANALYTICS_CONSUMER_GROUP`, ADR 0017) reads `InboundPlanConfirmed`, `InboundPlacementConfirmed`, `DemandForecastScored` and `SellerItemCoverChanged` from here, together with the events topic, into a separate analytical database.
     messages:
       SellerOnboarded:
         $ref: '#/components/messages/SellerOnboarded'
@@ -75,6 +75,8 @@ channels:
         $ref: '#/components/messages/DemandForecastScored'
       SellerItemCoverChanged:
         $ref: '#/components/messages/SellerItemCoverChanged'
+      InboundPlacementConfirmed:
+        $ref: '#/components/messages/InboundPlacementConfirmed'
   nodeTopologyEvents:
     address: retailnetwork.node-topology.events
     title: node-topology integration topic
@@ -141,7 +143,7 @@ operations:
     action: send
     title: Publish seller-inbound analytics events
     summary: Publish the analytics-only events through the transactional outbox.
-    description: SellerOnboarded, InboundPlanConfirmed, InboundDiscrepancyRecorded, SellerComplianceViolationRecorded, DemandForecastScored and SellerItemCoverChanged go ONLY to `retailnetwork.seller-inbound.analytics`;
+    description: SellerOnboarded, InboundPlanConfirmed, InboundPlacementConfirmed, InboundDiscrepancyRecorded, SellerComplianceViolationRecorded, DemandForecastScored and SellerItemCoverChanged go ONLY to `retailnetwork.seller-inbound.analytics`;
       no context consumes them.
     tags:
     - name: seller
@@ -154,6 +156,7 @@ operations:
     - $ref: '#/channels/sellerInboundAnalytics/messages/SellerComplianceViolationRecorded'
     - $ref: '#/channels/sellerInboundAnalytics/messages/DemandForecastScored'
     - $ref: '#/channels/sellerInboundAnalytics/messages/SellerItemCoverChanged'
+    - $ref: '#/channels/sellerInboundAnalytics/messages/InboundPlacementConfirmed'
   receiveNodeTopologyEvents:
     action: receive
     title: Receive node-topology events
@@ -397,6 +400,45 @@ components:
             forwardBasis: FORECAST
             thresholdDays: 28
             assessedAt: '2026-12-05T03:00:00Z'
+    InboundPlacementConfirmed:
+      name: InboundPlacementConfirmed
+      x-no-consumer-reason: Analytics-only fact (ADR 0023); published to the analytics topic for reporting and no context in the network consumes it (this context's own projector does not count as a consumer).
+      title: A seller confirmed a placement option of a DRAFT inbound plan
+      summary: The seller chose where the plan's stock lands, among the options it was offered.
+      description: '`type` = `com.retailnetwork.partner.seller-inbound.inboundplan.InboundPlacementConfirmed`; subject and key = `planId`; stream `analytics`. Raised by the placement confirmation
+        (`POST /inbound-plans/{planId}/placement-confirmation`, `PLACEMENT_OPTIONS_ENABLED`, ADR 0023), once per call. `kind` and `effortBand` describe the chosen option; `forecastCoverageBps` is omitted when no
+        item of the plan had placement advice; `offeredKinds` are the kinds offered at that moment (sorted); `rehomed` is true when the plan moved to another destination or option. It does NOT confirm the
+        plan: `InboundPlanConfirmed` still comes only from the plan confirmation. No PII, no money. Analytics only.'
+      contentType: application/cloudevents+json
+      tags:
+      - name: inboundplan
+      payload:
+        $ref: '#/components/schemas/InboundPlacementConfirmedEvent'
+      examples:
+      - name: inboundPlacementConfirmed
+        summary: The seller chose the optimized split of plan pln-0f3a91.
+        payload:
+          specversion: '1.0'
+          id: 5b0e6c1a-24d7-4f5e-9a35-7c1e3f4b8d12
+          source: /retailnetwork/seller-inbound
+          type: com.retailnetwork.partner.seller-inbound.inboundplan.InboundPlacementConfirmed
+          subject: pln-0f3a91
+          time: '2026-12-05T10:00:00Z'
+          datacontenttype: application/json
+          dataschema: urn:retailnetwork:seller-inbound:analytics:InboundPlacementConfirmed:v1
+          data:
+            planId: pln-0f3a91
+            sellerId: seller-77
+            optionId: OPTIMIZED_SPLIT:ixd-1
+            kind: OPTIMIZED_SPLIT
+            effortBand: MEDIUM
+            forecastCoverageBps: 8750
+            offeredKinds:
+            - CURRENT
+            - OPTIMIZED_SPLIT
+            basis: demand-heat-v1
+            rehomed: true
+            confirmedAt: '2026-12-05T10:00:00Z'
     PlacementPlanSuggested:
       name: PlacementPlanSuggested
       x-no-consumer-reason: Analytics only in v1 (ADR 0012); no context consumes it yet. Published to the events topic so an agreed consumer can subscribe without a breaking change.
@@ -1487,6 +1529,65 @@ components:
                 type: integer
               reason:
                 type: string
+    InboundPlacementConfirmedEvent:
+      allOf:
+      - $ref: '#/components/schemas/CloudEventEnvelope'
+      - type: object
+        properties:
+          data:
+            type: object
+            required:
+            - planId
+            - sellerId
+            - optionId
+            - kind
+            - effortBand
+            - offeredKinds
+            - basis
+            - rehomed
+            - confirmedAt
+            properties:
+              planId:
+                type: string
+              sellerId:
+                type: string
+              optionId:
+                type: string
+              kind:
+                type: string
+                enum:
+                - CURRENT
+                - BEST_SINGLE
+                - OPTIMIZED_SPLIT
+              effortBand:
+                type: string
+                enum:
+                - LOW
+                - MEDIUM
+                - HIGH
+              forecastCoverageBps:
+                type: integer
+                minimum: 0
+                maximum: 10000
+                description: Omitted when no item of the plan had placement advice.
+              offeredKinds:
+                type: array
+                items:
+                  type: string
+                  enum:
+                  - CURRENT
+                  - BEST_SINGLE
+                  - OPTIMIZED_SPLIT
+              basis:
+                type: string
+                enum:
+                - demand-heat-v1
+                - demand-forecast-v1
+              rehomed:
+                type: boolean
+              confirmedAt:
+                type: string
+                format: date-time
     SellerItemCoverChangedEvent:
       allOf:
       - $ref: '#/components/schemas/CloudEventEnvelope'

@@ -158,6 +158,29 @@ func (r *NodeViewRepo) RegionFulfillmentCenters(ctx context.Context, regionID st
 	return r.fulfillmentCenters(ctx, `AND region_id = $2`, regionID)
 }
 
+// ActiveCrossDocks returns every ACTIVE INBOUND_CROSS_DOCK, ordered by node id
+// (ADR 0023).
+func (r *NodeViewRepo) ActiveCrossDocks(ctx context.Context) ([]network.Node, error) {
+	rows, err := queryFor(ctx, r.pool).Query(ctx, `
+		SELECT `+nodeViewColumns+`
+		FROM node_inbound_views
+		WHERE node_type = $1 AND status = $2
+		ORDER BY node_id`, network.TypeInboundCrossDock, network.NodeActive)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []network.Node
+	for rows.Next() {
+		n, err := limitsScan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, rows.Err()
+}
+
 // fulfillmentCenters queries the ACTIVE FULFILLMENT_CENTERs matching the extra
 // predicate, ordered by node id.
 func (r *NodeViewRepo) fulfillmentCenters(ctx context.Context, extra, arg string) ([]network.Node, error) {

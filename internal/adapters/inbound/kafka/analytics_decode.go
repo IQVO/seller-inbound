@@ -29,6 +29,7 @@ func projectedKinds() map[string]report.Kind {
 		cloudevents.Type(entityInboundShipment, string(report.KindInboundShipmentReceived)): report.KindInboundShipmentReceived,
 		cloudevents.Type(entityDemandForecast, string(report.KindDemandForecastScored)):     report.KindDemandForecastScored,
 		cloudevents.Type(entitySeller, string(report.KindSellerItemCoverChanged)):           report.KindSellerItemCoverChanged,
+		cloudevents.Type(entityInboundPlan, string(report.KindInboundPlacementConfirmed)):   report.KindInboundPlacementConfirmed,
 	}
 }
 
@@ -93,6 +94,12 @@ type analyticsData struct {
 	ForwardBasis     string    `json:"forwardBasis"`
 	ThresholdDays    int       `json:"thresholdDays"`
 	AssessedAt       time.Time `json:"assessedAt"`
+
+	// InboundPlacementConfirmed (ADR 0023); its instant is confirmedAt.
+	Kind                string `json:"kind"`
+	EffortBand          string `json:"effortBand"`
+	ForecastCoverageBps *int   `json:"forecastCoverageBps"`
+	Rehomed             bool   `json:"rehomed"`
 }
 
 // toEvent decodes and validates a CloudEvent of a projected kind. Every error
@@ -107,6 +114,9 @@ func toEvent(kind report.Kind, evt ce.Event) (report.Event, error) {
 	}
 	if kind == report.KindSellerItemCoverChanged {
 		return toCoverEvent(d, evt)
+	}
+	if kind == report.KindInboundPlacementConfirmed {
+		return toChoiceEvent(d, evt)
 	}
 	subjectOf, occurredAt := d.aggregate(kind)
 	if subjectOf == "" || subjectOf != evt.Subject() {
@@ -171,6 +181,20 @@ func toCoverEvent(d analyticsData, evt ce.Event) (report.Event, error) {
 	e := report.Event{Kind: report.KindSellerItemCoverChanged, EventID: evt.ID(), At: evt.Time().UTC(), SubjectID: d.SellerID, SellerID: d.SellerID,
 		OccurredAt: d.AssessedAt.UTC(), CatalogItemID: d.CatalogItemID, Low: d.Low, CoverBackDays: d.CoverBackDays, CoverFwdDays: d.CoverForwardDays,
 		ForwardBasis: d.ForwardBasis, ThresholdDays: d.ThresholdDays}
+	if err := e.Validate(); err != nil {
+		return report.Event{}, err
+	}
+	return e, nil
+}
+
+// toChoiceEvent decodes an InboundPlacementConfirmed: its subject is the planId
+// and its business instant confirmedAt.
+func toChoiceEvent(d analyticsData, evt ce.Event) (report.Event, error) {
+	if d.PlanID == "" || d.PlanID != evt.Subject() {
+		return report.Event{}, fmt.Errorf("%s %s: the aggregate id %q does not match the subject %q", report.KindInboundPlacementConfirmed, evt.ID(), d.PlanID, evt.Subject())
+	}
+	e := report.Event{Kind: report.KindInboundPlacementConfirmed, EventID: evt.ID(), At: evt.Time().UTC(), SubjectID: d.PlanID, SellerID: d.SellerID,
+		OccurredAt: d.ConfirmedAt.UTC(), OptionKind: d.Kind, EffortBand: d.EffortBand, CoverageBps: d.ForecastCoverageBps, Rehomed: d.Rehomed}
 	if err := e.Validate(); err != nil {
 		return report.Event{}, err
 	}

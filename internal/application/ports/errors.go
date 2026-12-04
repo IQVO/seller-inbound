@@ -23,4 +23,8 @@ var (
 	// assortment volume, or it is not an ACTIVE vendor FULFILLMENT_CENTER
 	// (problem type node-not-fast, 409; ADR 0020).
 	ErrNodeNotFast = errors.New("node is not a fast node")
+	// ErrPlacementOptionStale is what ChoosePlacement returns for an option id
+	// the recomputed options no longer offer (problem type
+	// placement-option-stale, 409; ADR 0023).
+	ErrPlacementOptionStale = errors.New("placement option is no longer offered")
 )

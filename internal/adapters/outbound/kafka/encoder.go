@@ -280,6 +280,8 @@ func payloadFor(ev shared.Event) (any, error) {
 		return fastAssortmentPayload(e), nil
 	case cover.SellerItemCoverChanged:
 		return coverPayload(e), nil
+	case inboundplan.InboundPlacementConfirmed:
+		return placementConfirmedPayload(e), nil
 	default:
 		return shipmentPayload(ev)
 	}
