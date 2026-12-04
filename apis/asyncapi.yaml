@@ -1910,6 +1910,9 @@ components:
                 type: string
               nodeType:
                 type: string
+              subtype:
+                type: string
+                description: node-topology's optional FULFILLMENT_CENTER subtype (ADR 0024). Kept as sent; only `RESERVE` is acted on (the node is never a placement target), an unknown value is ignored.
     NodeOperationalProfileDeclaredIn:
       allOf:
       - $ref: '#/components/schemas/CloudEventEnvelope'
