@@ -34,6 +34,8 @@ absolute http(s) URL the card advertises) is mandatory; the chart deploys it beh
 | `SSCC_COMPANY_PREFIX` | required | The network's GS1 company prefix, 6 to 11 digits; SSCCs the network issues are built from it (ADR 0002 A5). A boot error names it when unset or invalid. |
 | `SSCC_EXTENSION_DIGIT` | `0` | Extension digit of issued SSCCs, one digit 0..9. |
 | `EVENT_PUBLISHER` | `kafka` | Only `kafka` is accepted; any other value is a boot error. |
+| `FORECAST_ENABLED` | `false` | Starts the daily demand-forecast job (ADR 0019): forecast rows of the next 13 weeks and the weekly scores. Off: the routes exist and answer empty. A value that is not a boolean is a boot error. |
+| `PLACEMENT_BASIS_DEFAULT` | `demand-heat-v1` | Basis of a placement plan whose request names none: `demand-heat-v1` or `demand-forecast-v1` (ADR 0019). An unknown value is a boot error. |
 | `HTTP_ADDR` | `:8080` | Listen address. |
 | `OUTBOX_RELAY_INTERVAL` | `1s` | Poll interval of the relay (Go duration or seconds). |
 | `OUTBOX_MAX_ATTEMPTS` | `20` | Failures before the relay excludes a row; `0` = unlimited. |

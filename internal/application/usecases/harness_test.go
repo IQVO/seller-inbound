@@ -21,7 +21,9 @@ type env struct {
 	sscc  *memory.SsccIssuer
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T) *env { return newEnvCfg(t, usecases.Config{}) }
+
+func newEnvCfg(t *testing.T, cfg usecases.Config) *env {
 	t.Helper()
 	store := memory.NewStore()
 	clock := memory.NewClock(t0)
@@ -30,7 +32,8 @@ func newEnv(t *testing.T) *env {
 		UoW: store.UnitOfWork(), Sellers: store.Sellers(), Plans: store.Plans(), Shipments: store.Shipments(), Nodes: store.Nodes(), Scorecard: store.Scorecard(), Capacity: store.Capacity(),
 		Packaging: store.Packaging(), DemandHeat: store.DemandHeat(), Listings: store.Listings(), PlacementPlans: store.PlacementPlans(),
 		Outbox: store.Outbox(), Inbox: store.Inbox(), Clock: clock, IDs: &memory.SequentialIDs{}, SSCC: issuer,
-	}, usecases.Config{})
+		Calendar: store.Calendar(), Forecasts: store.Forecasts(),
+	}, cfg)
 	return &env{svc: svc, store: store, clock: clock, sscc: issuer}
 }
 

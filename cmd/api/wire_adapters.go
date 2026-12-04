@@ -79,12 +79,15 @@ func postgresAdapters(pool *pgxpool.Pool, issuer *sscc.Issuer) adapters {
 			UoW: postgres.NewUnitOfWork(pool), Sellers: postgres.NewSellerRepo(pool), Plans: postgres.NewPlanRepo(pool),
 			Shipments: postgres.NewShipmentRepo(pool), Nodes: postgres.NewNodeViewRepo(pool), Scorecard: postgres.NewScorecardFacts(pool), Capacity: postgres.NewCapacityRepo(pool), Packaging: postgres.NewPackagingViewRepo(pool),
 			DemandHeat: postgres.NewDemandHeatRepo(pool), Listings: postgres.NewListingRepo(pool), PlacementPlans: postgres.NewPlacementPlanRepo(pool),
+			Calendar: postgres.NewDemandCalendarRepo(pool), Forecasts: postgres.NewForecastRepo(pool),
 			Outbox: postgres.NewEventOutbox(ob, outboundkafka.NewEncoder()), Inbox: postgres.NewProcessedEventRepo(pool),
 			Clock: clock.System{}, IDs: ids.UUID{}, SSCC: issuer,
 		},
 	}
 }
 
-func buildService(ad adapters, logger *slog.Logger) *usecases.Service {
-	return usecases.New(ad.deps, usecases.Config{Logger: logger})
+// buildService wires the service with the runtime's opt-in switches: the
+// default placement basis of ADR 0019.
+func buildService(ad adapters, rt runtimeEnv, logger *slog.Logger) *usecases.Service {
+	return usecases.New(ad.deps, usecases.Config{Logger: logger, PlacementBasisDefault: rt.placementBasis})
 }

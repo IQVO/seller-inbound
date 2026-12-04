@@ -1,0 +1,70 @@
+---
+id: create-demand-calendar-entry
+title: "Declare a demand calendar entry (CreateDemandCalendarEntry)"
+description: "ADR 0019: the planner declares a holiday, a deal event or something else that lifts (or dips) the demand of one region, or of every region when `regionId` is omitted, over `startDate`..`endDate` (UTC dates, at most 31 days). `liftBps` is the lift in basis points (10000 = no effect, 30000 = three times). The forecast method `seasonal-calendar-v1` leaves the weeks of an entry with a real lift out of the base and multiplies the forecast of the weeks it touches. Raises no event."
+sidebar_label: "Declare a demand calendar entry (CreateDemandCalendarEntry)"
+hide_title: true
+hide_table_of_contents: true
+api: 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
+sidebar_class_name: "post api-method"
+info_path: docs/api-reference/rest/seller-inbound-api
+custom_edit_url: null
+hide_send_button: true
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+import Translate from "@docusaurus/Translate";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"Declare a demand calendar entry (CreateDemandCalendarEntry)"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"post"}
+  path={"/demand-calendar-entries"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+ADR 0019: the planner declares a holiday, a deal event or something else that lifts (or dips) the demand of one region, or of every region when `regionId` is omitted, over `startDate`..`endDate` (UTC dates, at most 31 days). `liftBps` is the lift in basis points (10000 = no effect, 30000 = three times). The forecast method `seasonal-calendar-v1` leaves the weeks of an entry with a real lift out of the base and multiplies the forecast of the weeks it touches. Raises no event.
+
+<Heading
+  id={"request"}
+  as={"h2"}
+  className={"openapi-tabs__heading"}
+>
+  <Translate id="theme.openapi.request.title">Request</Translate>
+</Heading>
+
+<ParamsDetails
+  {...require("./create-demand-calendar-entry.ParamsDetails.json")}
+>
+  
+</ParamsDetails>
+
+<RequestSchema
+  {...require("./create-demand-calendar-entry.RequestSchema.json")}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  {...require("./create-demand-calendar-entry.StatusCodes.json")}
+>
+  
+</StatusCodes>
+
+
+      

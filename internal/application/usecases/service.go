@@ -20,6 +20,9 @@ type Config struct {
 	// SsccIssueAttempts is how many times an issued SSCC that collides with one a
 	// seller supplied is re-issued before giving up. Default 5.
 	SsccIssueAttempts int
+	// PlacementBasisDefault is the basis of a compute command that names none
+	// (PLACEMENT_BASIS_DEFAULT; empty = demand-heat-v1, ADR 0019).
+	PlacementBasisDefault string
 }
 
 // DefaultSsccIssueAttempts is the default of Config.SsccIssueAttempts.
@@ -43,6 +46,9 @@ type Deps struct {
 	Clock          ports.Clock
 	IDs            ports.IDGenerator
 	SSCC           ports.SsccIssuer
+	// Calendar and Forecasts back the demand forecast (ADR 0019).
+	Calendar  ports.DemandCalendar
+	Forecasts ports.ForecastStore
 	// Metrics is the Tier 2 business counter; nil is a no-op.
 	Metrics ports.ShipmentMetrics
 }

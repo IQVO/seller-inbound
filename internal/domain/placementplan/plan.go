@@ -26,6 +26,10 @@ import (
 // reader can interpret the numbers without reading code.
 const Basis = "demand-heat-v1"
 
+// BasisForecast is the second basis (ADR 0019): the ADR 0012 formula with the
+// region demand replaced by the forecast over the cover horizon.
+const BasisForecast = "demand-forecast-v1"
+
 // CoverDays bounds of the compute command: at least one day of cover, at most
 // a quarter (the advisory is forward stock placement, not a season buy).
 const (
@@ -103,7 +107,10 @@ type NewPlan struct {
 	CatalogItemID string
 	CoverDays     int
 	WindowDays    int
-	Suggestions   []Suggestion
+	// Basis is the formula the suggestions were computed under; empty means
+	// demand-heat-v1 (ADR 0019 made it a parameter).
+	Basis       string
+	Suggestions []Suggestion
 }
 
 // Compute builds a SUGGESTED plan at version 1 and raises
@@ -111,8 +118,12 @@ type NewPlan struct {
 // no suggestion: an empty plan is a legal answer (no demand, nothing to
 // place), not an error.
 func Compute(in NewPlan, now time.Time) (*Plan, []shared.Event, error) {
+	basis := in.Basis
+	if basis == "" {
+		basis = Basis
+	}
 	p, err := build(Snapshot{ID: in.ID, SellerID: in.SellerID, CatalogItemID: in.CatalogItemID,
-		CoverDays: in.CoverDays, WindowDays: in.WindowDays, Basis: Basis,
+		CoverDays: in.CoverDays, WindowDays: in.WindowDays, Basis: basis,
 		Suggestions: in.Suggestions, State: Suggested, CreatedAt: now.UTC(), Version: 1})
 	if err != nil {
 		return nil, nil, shared.Invalid("placement plan: %v", err)

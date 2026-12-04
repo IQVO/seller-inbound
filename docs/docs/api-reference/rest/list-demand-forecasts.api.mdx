@@ -1,0 +1,70 @@
+---
+id: list-demand-forecasts
+title: "Read the forward demand forecast of one item"
+description: "ADR 0019: the stored rows of method `seasonal-calendar-v1` for one item, one per (region, ISO week) whose Monday is in `[from, to)` (`from` is aligned back to its Monday; defaults: the current week to 13 weeks later; at most 26 weeks per query, so the answer is bounded by 26 weeks times the regions). A row exists only with at least 4 usable weeks of history; no row is a fact. A row is frozen once its week starts. The route answers an empty list while `FORECAST_ENABLED` is off."
+sidebar_label: "Read the forward demand forecast of one item"
+hide_title: true
+hide_table_of_contents: true
+api: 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
+sidebar_class_name: "get api-method"
+info_path: docs/api-reference/rest/seller-inbound-api
+custom_edit_url: null
+hide_send_button: true
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+import Translate from "@docusaurus/Translate";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"Read the forward demand forecast of one item"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"get"}
+  path={"/demand-forecasts"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+ADR 0019: the stored rows of method `seasonal-calendar-v1` for one item, one per (region, ISO week) whose Monday is in `[from, to)` (`from` is aligned back to its Monday; defaults: the current week to 13 weeks later; at most 26 weeks per query, so the answer is bounded by 26 weeks times the regions). A row exists only with at least 4 usable weeks of history; no row is a fact. A row is frozen once its week starts. The route answers an empty list while `FORECAST_ENABLED` is off.
+
+<Heading
+  id={"request"}
+  as={"h2"}
+  className={"openapi-tabs__heading"}
+>
+  <Translate id="theme.openapi.request.title">Request</Translate>
+</Heading>
+
+<ParamsDetails
+  {...require("./list-demand-forecasts.ParamsDetails.json")}
+>
+  
+</ParamsDetails>
+
+<RequestSchema
+  {...require("./list-demand-forecasts.RequestSchema.json")}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  {...require("./list-demand-forecasts.StatusCodes.json")}
+>
+  
+</StatusCodes>
+
+
+      

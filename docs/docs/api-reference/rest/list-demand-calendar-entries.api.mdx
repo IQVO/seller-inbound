@@ -1,0 +1,70 @@
+---
+id: list-demand-calendar-entries
+title: "List the demand calendar entries"
+description: "Every entry, ordered by start date then id; `regionId` keeps the entries of that region and the ones that apply to every region; `state` keeps ACTIVE or RETIRED ones. The calendar is a short, planner-maintained list."
+sidebar_label: "List the demand calendar entries"
+hide_title: true
+hide_table_of_contents: true
+api: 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
+sidebar_class_name: "get api-method"
+info_path: docs/api-reference/rest/seller-inbound-api
+custom_edit_url: null
+hide_send_button: true
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+import Translate from "@docusaurus/Translate";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"List the demand calendar entries"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"get"}
+  path={"/demand-calendar-entries"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+Every entry, ordered by start date then id; `regionId` keeps the entries of that region and the ones that apply to every region; `state` keeps ACTIVE or RETIRED ones. The calendar is a short, planner-maintained list.
+
+<Heading
+  id={"request"}
+  as={"h2"}
+  className={"openapi-tabs__heading"}
+>
+  <Translate id="theme.openapi.request.title">Request</Translate>
+</Heading>
+
+<ParamsDetails
+  {...require("./list-demand-calendar-entries.ParamsDetails.json")}
+>
+  
+</ParamsDetails>
+
+<RequestSchema
+  {...require("./list-demand-calendar-entries.RequestSchema.json")}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  {...require("./list-demand-calendar-entries.StatusCodes.json")}
+>
+  
+</StatusCodes>
+
+
+      

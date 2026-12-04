@@ -1,0 +1,74 @@
+---
+id: get-forecast-accuracy-report
+title: "Forecast error and placement hit rate, per UTC week (GetForecastAccuracyReport)"
+description: "ADR 0019, folded from this context's OWN events only. `from` and `to` are UTC dates, both inclusive, with the same range rules as `/reports/seller-inbound-performance`; a `forecast` row is a scored ISO week (Monday, UTC) whose Monday falls in the range, and a `placement` row is the UTC week of the advisories CREATED in the range."
+sidebar_label: "Forecast error and placement hit rate, per UTC week (GetForecastAccuracyReport)"
+hide_title: true
+hide_table_of_contents: true
+api: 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
+sidebar_class_name: "get api-method"
+info_path: docs/api-reference/rest/seller-inbound-api
+custom_edit_url: null
+hide_send_button: true
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+import Translate from "@docusaurus/Translate";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"Forecast error and placement hit rate, per UTC week (GetForecastAccuracyReport)"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"get"}
+  path={"/reports/forecast-accuracy"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+ADR 0019, folded from this context's OWN events only. `from` and `to` are UTC dates, both inclusive, with the same range rules as `/reports/seller-inbound-performance`; a `forecast` row is a scored ISO week (Monday, UTC) whose Monday falls in the range, and a `placement` row is the UTC week of the advisories CREATED in the range.
+
+- `forecast`: per week and region, from `DemandForecastScored`: `forecast_units` (the forecast made ONE week before, the lead of the method), `actual_units`, `wape` = sum of the absolute item errors over `actual_units` (`null` when `actual_units` is 0) and `items` compared.
+- `placement`: per week, from `PlacementPlanSuggested` and `InboundShipmentReceived`: `placement_advisories_with_suggestions` (advisories created in the week that named at least one node), `placement_hits` (of them, those followed within 28 days by a receipt of the same seller with a received line of the same item at a node the advisory named) and `placement_hit_rate` (`null` when there is no advisory).
+
+
+<Heading
+  id={"request"}
+  as={"h2"}
+  className={"openapi-tabs__heading"}
+>
+  <Translate id="theme.openapi.request.title">Request</Translate>
+</Heading>
+
+<ParamsDetails
+  {...require("./get-forecast-accuracy-report.ParamsDetails.json")}
+>
+  
+</ParamsDetails>
+
+<RequestSchema
+  {...require("./get-forecast-accuracy-report.RequestSchema.json")}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  {...require("./get-forecast-accuracy-report.StatusCodes.json")}
+>
+  
+</StatusCodes>
+
+
+      

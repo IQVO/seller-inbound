@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/claudioed/seller-inbound/internal/adapters/kafka/cloudevents"
+	"github.com/claudioed/seller-inbound/internal/domain/forecast"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundplan"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundshipment"
 	"github.com/claudioed/seller-inbound/internal/domain/placementplan"
@@ -121,6 +122,11 @@ func TestEncoder_GoldenWireFormatOfEveryPublishedEvent(t *testing.T) {
 		{placementplan.PlacementPlanSuggested{Header: hdr(), PlanID: "plp-2", SellerID: "S-1", CatalogItemID: "item-quiet",
 			Basis: placementplan.Basis, CreatedAt: t0}, "placementplan", "PlacementPlanSuggested", "plp-2", "events", TopicEvents,
 			`{"planId":"plp-2","sellerId":"S-1","catalogItemId":"item-quiet","basis":"demand-heat-v1","suggestions":[],"createdAt":"2026-10-24T13:00:00Z"}`},
+		{forecast.NewScored(forecast.ScoreRow{Method: forecast.Method, RegionID: "reg-east", WeekStart: time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC),
+			ForecastUnits: 10, ActualUnits: 12, AbsErrorUnits: 2, ItemCount: 1, ScoredAt: t0}),
+			"demandforecast", "DemandForecastScored", "seasonal-calendar-v1:reg-east:2026-12-14", "analytics", TopicAnalytics,
+			`{"method":"seasonal-calendar-v1","regionId":"reg-east","weekStart":"2026-12-14","forecastUnits":10,"actualUnits":12,` +
+				`"absErrorUnits":2,"itemCount":1,"scoredAt":"2026-10-24T13:00:00Z"}`},
 	}
 	for _, c := range cases {
 		msgs, err := encoder().Encode(c.ev)

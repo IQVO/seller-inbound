@@ -176,4 +176,17 @@ type ComputePlacementPlan struct {
 	SellerID      string
 	CatalogItemID string
 	CoverDays     int
+	// Basis is the formula version asked for; empty means the service default
+	// (PLACEMENT_BASIS_DEFAULT, else demand-heat-v1; ADR 0019).
+	Basis string
+}
+
+// CreateCalendarEntry is command CreateDemandCalendarEntry (ADR 0019). The
+// dates are UTC calendar dates; RegionID is empty for every region.
+type CreateCalendarEntry struct {
+	Kind      string
+	RegionID  string
+	StartDate time.Time
+	EndDate   time.Time
+	LiftBps   int
 }
