@@ -183,19 +183,6 @@ type placementPlanData struct {
 	CreatedAt     string                    `json:"createdAt"`
 }
 
-// forecastScoredData is the DemandForecastScored payload (ADR 0019). The week
-// is the Monday as a UTC date.
-type forecastScoredData struct {
-	Method        string `json:"method"`
-	RegionID      string `json:"regionId"`
-	WeekStart     string `json:"weekStart"`
-	ForecastUnits int    `json:"forecastUnits"`
-	ActualUnits   int    `json:"actualUnits"`
-	AbsErrorUnits int    `json:"absErrorUnits"`
-	ItemCount     int    `json:"itemCount"`
-	ScoredAt      string `json:"scoredAt"`
-}
-
 // Encoder implements outbox.Encoder: each domain event becomes one
 // outbox.Message holding the CloudEvents bytes, the Kafka key (the aggregate
 // root id) and the content-type header. The CloudEvents `id` is minted HERE,
@@ -286,10 +273,7 @@ func payloadFor(ev shared.Event) (any, error) {
 	case placementplan.PlacementPlanSuggested:
 		return placementPayload(e), nil
 	case forecast.DemandForecastScored:
-		sc := e.Score
-		return forecastScoredData{Method: sc.Method, RegionID: sc.RegionID, WeekStart: sc.WeekStart.UTC().Format("2006-01-02"),
-			ForecastUnits: sc.ForecastUnits, ActualUnits: sc.ActualUnits, AbsErrorUnits: sc.AbsErrorUnits, ItemCount: sc.ItemCount,
-			ScoredAt: ts(sc.ScoredAt)}, nil
+		return forecastPayload(e), nil
 	default:
 		return shipmentPayload(ev)
 	}

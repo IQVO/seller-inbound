@@ -26,7 +26,8 @@ for g in "${groups[@]}" "${urls[@]}"; do base+=(--set "config.${g%%:*}=${g#*:}")
 # Every optional value set, so every env var the binary can read is rendered.
 everything=(--set config.outboxRelayInterval=2s --set config.shutdownDrainDelay=8s
   --set terminationGracePeriodSeconds=60
-  --set config.ssccExtensionDigit=3)
+  --set config.ssccExtensionDigit=3
+  --set-string config.forecastEnabled=true --set config.placementBasisDefault=demand-forecast-v1)
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
@@ -99,10 +100,10 @@ for kv in 'KAFKA_BROKERS=kafka.example.invalid:9092' 'EVENT_PUBLISHER=kafka' \
   grep -q "^  ${kv%%=*}: \"${kv#*=}\"" <<<"$configmap" || fail "the ConfigMap does not carry $kv"
 done
 # Optional values are absent by default (the binary's own defaults apply) and rendered when set.
-for var in SSCC_EXTENSION_DIGIT OUTBOX_RELAY_INTERVAL SHUTDOWN_DRAIN_DELAY; do
+for var in SSCC_EXTENSION_DIGIT OUTBOX_RELAY_INTERVAL SHUTDOWN_DRAIN_DELAY FORECAST_ENABLED PLACEMENT_BASIS_DEFAULT; do
   if grep -q "name: $var\$" <<<"$api_deployment"; then fail "$var must not be rendered by default"; fi
 done
-for kv in SSCC_EXTENSION_DIGIT=3 OUTBOX_RELAY_INTERVAL=2s SHUTDOWN_DRAIN_DELAY=8s; do
+for kv in SSCC_EXTENSION_DIGIT=3 OUTBOX_RELAY_INTERVAL=2s SHUTDOWN_DRAIN_DELAY=8s FORECAST_ENABLED=true PLACEMENT_BASIS_DEFAULT=demand-forecast-v1; do
   [[ "$(env_value "$full_deployment" "${kv%%=*}")" == "${kv#*=}" ]] || fail "the api Deployment does not render $kv when set"
 done
 # DATABASE_URL comes from a Secret, never from the ConfigMap; MIGRATIONS_DATABASE_URL is optional.

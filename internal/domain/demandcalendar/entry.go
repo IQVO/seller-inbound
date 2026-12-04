@@ -93,21 +93,28 @@ func Restore(s Snapshot) (*Entry, error) {
 
 func isDate(t time.Time) bool { return !t.IsZero() && t.Equal(t.UTC().Truncate(24*time.Hour)) }
 
+// check applies the value rules as a sequence of ifs, not a tagless switch:
+// gremlins under-reports the cases of a tagless switch as not covered.
 func check(s Snapshot) error {
-	switch {
-	case !shared.ValidID(string(s.ID)):
+	if !shared.ValidID(string(s.ID)) {
 		return errors.New("entryId is not a valid id")
-	case s.Kind != Holiday && s.Kind != DealEvent && s.Kind != Other:
+	}
+	if s.Kind != Holiday && s.Kind != DealEvent && s.Kind != Other {
 		return errors.New("kind must be HOLIDAY, DEAL_EVENT or OTHER")
-	case s.RegionID != "" && !shared.ValidID(s.RegionID):
+	}
+	if s.RegionID != "" && !shared.ValidID(s.RegionID) {
 		return errors.New("regionId is not a valid id")
-	case !isDate(s.StartDate) || !isDate(s.EndDate):
+	}
+	if !isDate(s.StartDate) || !isDate(s.EndDate) {
 		return errors.New("startDate and endDate must be UTC dates")
-	case s.EndDate.Before(s.StartDate):
+	}
+	if s.EndDate.Before(s.StartDate) {
 		return errors.New("endDate must not be before startDate")
-	case s.EndDate.Sub(s.StartDate) > time.Duration(MaxDays-1)*24*time.Hour:
+	}
+	if s.EndDate.Sub(s.StartDate) > time.Duration(MaxDays-1)*24*time.Hour {
 		return fmt.Errorf("an entry spans at most %d days", MaxDays)
-	case s.LiftBps < MinLiftBps || s.LiftBps > MaxLiftBps:
+	}
+	if s.LiftBps < MinLiftBps || s.LiftBps > MaxLiftBps {
 		return fmt.Errorf("liftBps must be between %d and %d", MinLiftBps, MaxLiftBps)
 	}
 	return checkState(s)
