@@ -45,7 +45,7 @@ func coverEvents(e *env) []cover.SellerItemCoverChanged {
 	return out
 }
 
-func TestStockIsRecordedPerKnownSellerAndPlacementKeepsItsView(t *testing.T) {
+func TestStockIsRecordedPerKnownSellerAndPlacementKeepsEveryOwnersRow(t *testing.T) {
 	e := coverEnv(t, true)
 	stockOf(t, e, "S-1", 5, t0)
 	stockOf(t, e, "S-9", 7, t0) // not a known seller
@@ -57,10 +57,10 @@ func TestStockIsRecordedPerKnownSellerAndPlacementKeepsItsView(t *testing.T) {
 	if got, _ := e.store.Cover().StockUnits(ctx, "S-9", "item-1"); got != 0 {
 		t.Fatalf("an unknown owner kept stock: %d", got)
 	}
-	// the F6 view is untouched: still one row per (item, node), the last event
+	// the placement view keeps every owner's row (ADR 0022), the operator's too
 	rows, _ := e.store.Listings().Availability(ctx, "item-1")
-	if len(rows) != 1 || rows[0].AvailableQty != 11 {
-		t.Fatalf("listing view = %+v, want the one (item, node) row of the last event", rows)
+	if len(rows) != 3 || rows[0].OwnerRef != "" || rows[0].AvailableQty != 11 || rows[1].OwnerRef != "S-1" || rows[2].OwnerRef != "S-9" {
+		t.Fatalf("listing view = %+v, want one row per owner", rows)
 	}
 }
 

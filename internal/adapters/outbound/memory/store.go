@@ -64,6 +64,7 @@ type demandKey struct {
 type availKey struct {
 	item   string
 	nodeID string
+	owner  string
 }
 
 // Store is the shared state of the in-memory doubles.

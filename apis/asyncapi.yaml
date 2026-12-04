@@ -1410,7 +1410,7 @@ components:
                 format: date-time
               ownerRef:
                 type: string
-                description: The owning seller (sellerId); omitted for operator stock. ADR 0021 keeps the stock of a KNOWN seller per (seller, item, node) for the days-of-supply signal; the placement view still keys on (item, node).
+                description: The owning seller (sellerId); omitted for operator stock. ADR 0021 keeps the stock of a KNOWN seller per (seller, item, node) for the days-of-supply signal; the placement view keys its rows on (item, node, owner) (ADR 0022).
     FulfillmentReleasedToNodeIn:
       allOf:
       - $ref: '#/components/schemas/CloudEventEnvelope'

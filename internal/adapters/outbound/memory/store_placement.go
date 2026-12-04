@@ -72,15 +72,15 @@ func (r *DemandHeatView) RegionHeat(ctx context.Context, catalogItemID string, w
 // ListingView is the in-memory ports.ListingView.
 type ListingView struct{ s *Store }
 
-// SaveAvailability upserts the (item, node) row.
+// SaveAvailability upserts the (item, node, owner) row.
 func (r *ListingView) SaveAvailability(ctx context.Context, row network.NodeAvailability) error {
 	defer r.s.enter(ctx)()
-	r.s.listings[availKey{row.CatalogItemID, row.NodeID}] = row
+	r.s.listings[availKey{row.CatalogItemID, row.NodeID, row.OwnerRef}] = row
 	return nil
 }
 
-// Availability returns every node's declared availability of the item,
-// ordered by node id.
+// Availability returns every declared availability row of the item (one per
+// node and owner), ordered by node id then owner.
 func (r *ListingView) Availability(ctx context.Context, catalogItemID string) ([]network.NodeAvailability, error) {
 	defer r.s.enter(ctx)()
 	var out []network.NodeAvailability
@@ -89,7 +89,12 @@ func (r *ListingView) Availability(ctx context.Context, catalogItemID string) ([
 			out = append(out, row)
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].NodeID < out[j].NodeID })
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].NodeID != out[j].NodeID {
+			return out[i].NodeID < out[j].NodeID
+		}
+		return out[i].OwnerRef < out[j].OwnerRef
+	})
 	return out, nil
 }
 

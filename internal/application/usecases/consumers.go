@@ -259,7 +259,7 @@ func (s *Service) ApplyFulfillmentCancelled(ctx context.Context, eventID string,
 func (s *Service) ApplyListingAvailabilityChanged(ctx context.Context, eventID string, in requests.ListingAvailabilityChanged) error {
 	return s.consume(ctx, eventID, evListingAvail, func(ctx context.Context) error {
 		row := network.NodeAvailability{ListingID: in.ListingID, CatalogItemID: in.CatalogItemID,
-			NodeID: in.NodeID, AvailableQty: in.AvailableQty, AsOf: in.AsOf}
+			NodeID: in.NodeID, AvailableQty: in.AvailableQty, AsOf: in.AsOf, OwnerRef: in.OwnerRef}
 		if err := row.Validate(); err != nil {
 			return err
 		}

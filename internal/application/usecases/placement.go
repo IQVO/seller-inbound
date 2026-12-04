@@ -103,7 +103,7 @@ func buildSuggestions(heat []network.RegionHeat, nodes []network.Node, availabil
 func buildSuggestionsOver(heat []network.RegionHeat, nodes []network.Node, availability []network.NodeAvailability, coverDays, windowDays int) []placementplan.Suggestion {
 	declared := make(map[string]int, len(availability))
 	for _, a := range availability {
-		declared[a.NodeID] = a.AvailableQty
+		declared[a.NodeID] += a.AvailableQty // one row per owner: a node holds the sum
 	}
 	byRegion := make(map[string][]candidate)
 	for _, n := range nodes {

@@ -105,7 +105,7 @@ type DemandHeatView interface {
 // ListingView stores the declared-availability half of the demand view
 // (ADR 0012): the latest ListingAvailabilityChanged per (item, node).
 type ListingView interface {
-	// SaveAvailability upserts the (item, node) availability row.
+	// SaveAvailability upserts the (item, node, owner) availability row.
 	SaveAvailability(ctx context.Context, row network.NodeAvailability) error
 	// Availability answers every node's declared availability of the item.
 	Availability(ctx context.Context, catalogItemID string) ([]network.NodeAvailability, error)

@@ -140,6 +140,10 @@ type NodeAvailability struct {
 	NodeID        string
 	AvailableQty  int
 	AsOf          time.Time
+	// OwnerRef is the seller that owns the listing (offer-availability's
+	// optional ownerRef); empty for operator-owned stock. It is part of the
+	// row's key, so two owners of one (item, node) never overwrite each other.
+	OwnerRef string
 }
 
 // Validate checks the availability row before it is stored.
@@ -155,6 +159,9 @@ func (n NodeAvailability) Validate() error {
 	}
 	if n.AsOf.IsZero() {
 		return shared.Invalid("asOf is required")
+	}
+	if n.OwnerRef != "" && !shared.ValidOwnerRef(n.OwnerRef) {
+		return shared.Invalid("ownerRef must be a valid owner reference")
 	}
 	return nil
 }
