@@ -15,6 +15,7 @@ import (
 
 	"github.com/claudioed/seller-inbound/internal/domain/capacity"
 	"github.com/claudioed/seller-inbound/internal/domain/demandcalendar"
+	"github.com/claudioed/seller-inbound/internal/domain/fastassortment"
 	"github.com/claudioed/seller-inbound/internal/domain/forecast"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundplan"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundshipment"
@@ -194,6 +195,41 @@ type ForecastStore interface {
 	// Scores answers the method's scores of the weeks in [from, to), ordered
 	// by week then region.
 	Scores(ctx context.Context, method string, from, to time.Time) ([]forecast.ScoreRow, error)
+}
+
+// FastAssortmentPlans persists FastAssortmentPlan aggregates (ADR 0020).
+type FastAssortmentPlans interface {
+	// Get returns the plan, or ErrNotFound.
+	Get(ctx context.Context, id fastassortment.ID) (*fastassortment.Plan, error)
+	// Save persists the plan under the concurrency rule of the package comment.
+	Save(ctx context.Context, p *fastassortment.Plan) error
+	// LatestOf returns the node's newest plan, or ErrNotFound.
+	LatestOf(ctx context.Context, nodeID string) (*fastassortment.Plan, error)
+	// List returns the plans, newest first (keyset-paged after the
+	// (afterCreatedAt, afterPlanID) row the caller last saw; a zero
+	// afterCreatedAt is page one), at most limit rows. An empty nodeID means
+	// every node.
+	List(ctx context.Context, nodeID string, afterCreatedAt time.Time, afterPlanID string, limit int) ([]*fastassortment.Plan, error)
+}
+
+// AssortmentFacts is the read model of the fast assortment advisory (ADR 0020):
+// the demand lines of the order-sourcing releases with their order id, and the
+// unit volume the sellers declared on their inbound plans.
+type AssortmentFacts interface {
+	// RegionItemDemand answers the units released to the region's nodes since
+	// from, per item, most demanded first (ties by item id). A node whose
+	// region the view does not know yet contributes nothing.
+	RegionItemDemand(ctx context.Context, regionID string, from time.Time) ([]fastassortment.ItemUnits, error)
+	// OrderLines answers EVERY released line (with an order id) of every order
+	// that has at least one line released to the region within [from, to],
+	// ordered by order, assignment, group and line.
+	OrderLines(ctx context.Context, regionID string, from, to time.Time) ([]fastassortment.OrderLine, error)
+	// SaveItemVolume records the seller-declared volume of one unit; the
+	// latest declaration (by at) wins, an older one is ignored.
+	SaveItemVolume(ctx context.Context, catalogItemID string, unitVolumeDm3 int, at time.Time) error
+	// ItemVolumes answers the known unit volume of the items; an item with
+	// none is absent from the map.
+	ItemVolumes(ctx context.Context, catalogItemIDs []string) (map[string]int, error)
 }
 
 // EventOutbox is the write side of the transactional outbox. Called with the

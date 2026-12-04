@@ -92,6 +92,10 @@ func NewRouter(s *Server, logger *slog.Logger, serviceName string) http.Handler 
 	r.Get("/demand-calendar-entries", s.handleListCalendarEntries)
 	r.Method(http.MethodPost, "/demand-calendar-entries/{entryId}/retirements", write(s.handleRetireCalendarEntry))
 	r.Get("/demand-forecasts", s.handleListDemandForecasts)
+	r.Method(http.MethodPost, "/fast-assortment-plans", write(s.handleComputeFastAssortmentPlan))
+	r.Get("/fast-assortment-plans", s.handleListFastAssortmentPlans)
+	r.Get("/fast-assortment-plans/{planId}", s.handleGetFastAssortmentPlan)
+	r.Get("/fast-assortment-plans/{planId}/coverage", s.handleFastAssortmentCoverage)
 	r.Get("/inbound-shipments/{shipmentId}/labels", s.handleGetLabels)
 	r.Get("/inbound-shipments/{shipmentId}", s.handleGetShipment)
 	return r

@@ -34,9 +34,9 @@ func (r *DemandHeatRepo) RecordDemand(ctx context.Context, release network.Deman
 	}
 	for _, l := range release.LinesOf() {
 		if _, err := q.Exec(ctx, `
-			INSERT INTO demand_heat_lines (assignment_id, group_no, line_no, node_id, catalog_item_id, quantity, released_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-			l.AssignmentID, l.GroupNo, l.LineNo, l.NodeID, l.CatalogItemID, l.Quantity, l.ReleasedAt); err != nil {
+			INSERT INTO demand_heat_lines (assignment_id, group_no, line_no, node_id, catalog_item_id, quantity, released_at, order_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+			l.AssignmentID, l.GroupNo, l.LineNo, l.NodeID, l.CatalogItemID, l.Quantity, l.ReleasedAt, l.OrderID); err != nil {
 			return err
 		}
 	}

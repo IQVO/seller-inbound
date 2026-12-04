@@ -23,6 +23,14 @@ type Config struct {
 	// PlacementBasisDefault is the basis of a compute command that names none
 	// (PLACEMENT_BASIS_DEFAULT; empty = demand-heat-v1, ADR 0019).
 	PlacementBasisDefault string
+	// FastAssortmentEnabled turns the fast assortment advisory on
+	// (FAST_ASSORTMENT_ENABLED; default off: every node answers node-not-fast,
+	// ADR 0020).
+	FastAssortmentEnabled bool
+	// FastAssortmentVolumes declares the fast assortment volume (dm3) of a node
+	// inside this context (FAST_ASSORTMENT_NODE_VOLUMES) until node-topology
+	// carries the field; the node's own declaration wins.
+	FastAssortmentVolumes map[string]int
 }
 
 // DefaultSsccIssueAttempts is the default of Config.SsccIssueAttempts.
@@ -49,6 +57,10 @@ type Deps struct {
 	// Calendar and Forecasts back the demand forecast (ADR 0019).
 	Calendar  ports.DemandCalendar
 	Forecasts ports.ForecastStore
+	// FastPlans and Assortment back the fast assortment advisory (ADR 0020).
+	// A nil Assortment skips the item-volume write of CreateInboundPlan.
+	FastPlans  ports.FastAssortmentPlans
+	Assortment ports.AssortmentFacts
 	// Metrics is the Tier 2 business counter; nil is a no-op.
 	Metrics ports.ShipmentMetrics
 }

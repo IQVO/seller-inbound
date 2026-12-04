@@ -73,6 +73,7 @@ var problemCatalogue = []struct {
 	{ports.ErrNotFound, problem{http.StatusNotFound, "not-found", "Not found", classRetryable}},
 	{seller.ErrSellerSuspended, problem{http.StatusConflict, "seller-suspended", "The seller is suspended", classRetryable}},
 	{seller.ErrSellerExists, problem{http.StatusConflict, "seller-exists", "The seller is already onboarded", classRetryable}},
+	{ports.ErrNodeNotFast, problem{http.StatusConflict, "node-not-fast", "The node is not a fast node", classRetryable}},
 	{network.ErrNodeCannotReceive, problem{http.StatusConflict, "node-cannot-receive", "The destination node cannot receive inbound shipments", classRetryable}},
 	{inboundshipment.ErrSsccNotUnique, problem{http.StatusConflict, "sscc-not-unique", "The SSCC is already used", classRetryable}},
 	{inboundshipment.ErrShipmentNotLabelled, problem{http.StatusConflict, "shipment-not-labelled", "A shipment ships only after every carton is labelled", classRetryable}},

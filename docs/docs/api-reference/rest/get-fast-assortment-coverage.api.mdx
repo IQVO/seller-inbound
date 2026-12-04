@@ -1,0 +1,70 @@
+---
+id: get-fast-assortment-coverage
+title: "Measure a fast assortment plan against the released demand of its region"
+description: "ADR 0020: over `from..to` (dates, `to` inclusive; default the 28 days ending today; at most 90 days) from the demand lines of the plan's region. `hitRate` = units of advised items released to the node over units of advised items released to the region. `completedOrderShare` = orders every item of which is advised and which were released whole to the node, over the orders every item of which is advised. A rate whose denominator is zero is omitted."
+sidebar_label: "Measure a fast assortment plan against the released demand of its region"
+hide_title: true
+hide_table_of_contents: true
+api: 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
+sidebar_class_name: "get api-method"
+info_path: docs/api-reference/rest/seller-inbound-api
+custom_edit_url: null
+hide_send_button: true
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+import Translate from "@docusaurus/Translate";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"Measure a fast assortment plan against the released demand of its region"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"get"}
+  path={"/fast-assortment-plans/{planId}/coverage"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+ADR 0020: over `from..to` (dates, `to` inclusive; default the 28 days ending today; at most 90 days) from the demand lines of the plan's region. `hitRate` = units of advised items released to the node over units of advised items released to the region. `completedOrderShare` = orders every item of which is advised and which were released whole to the node, over the orders every item of which is advised. A rate whose denominator is zero is omitted.
+
+<Heading
+  id={"request"}
+  as={"h2"}
+  className={"openapi-tabs__heading"}
+>
+  <Translate id="theme.openapi.request.title">Request</Translate>
+</Heading>
+
+<ParamsDetails
+  {...require("./get-fast-assortment-coverage.ParamsDetails.json")}
+>
+  
+</ParamsDetails>
+
+<RequestSchema
+  {...require("./get-fast-assortment-coverage.RequestSchema.json")}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  {...require("./get-fast-assortment-coverage.StatusCodes.json")}
+>
+  
+</StatusCodes>
+
+
+      

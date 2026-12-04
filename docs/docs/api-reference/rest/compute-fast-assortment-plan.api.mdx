@@ -1,0 +1,70 @@
+---
+id: compute-fast-assortment-plan
+title: "Compute the fast assortment advisory of one node (ComputeFastAssortmentPlan)"
+description: "ADR 0020: ranks the items a FAST node should hold in the volume it declared for its curated fast assortment. Method `fast-assortment-v1`, a pure greedy fill: candidates are the node region's items with demand over the 28-day window (or the forecast over the cover horizon with `basis` `demand-forecast-v1`), the top 200 by units among those with a known unit volume (the seller-declared `unitVolumeDm3` of an inbound plan line); each pick maximises (coverUnits + 3 x ordersCompletedByThePick) / footprintDm3, where an order is completed when every distinct item of it is in the assortment, until nothing that fits is left. Orders come from order-sourcing's `FulfillmentReleasedToNode.orderId`; an order with a line outside the node's region is skipped and counted (`spreadOrders`). A new plan supersedes the node's previous one. The plan is advice: nothing moves because of it. Publishes FastAssortmentSuggested. The advisory is opt-in (`FAST_ASSORTMENT_ENABLED`, default off): while off, or when the node declares no fast assortment volume, or is not an ACTIVE vendor fulfilment centre, the answer is `409 node-not-fast` and nothing is stored."
+sidebar_label: "Compute the fast assortment advisory of one node (ComputeFastAssortmentPlan)"
+hide_title: true
+hide_table_of_contents: true
+api: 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
+sidebar_class_name: "post api-method"
+info_path: docs/api-reference/rest/seller-inbound-api
+custom_edit_url: null
+hide_send_button: true
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+import Translate from "@docusaurus/Translate";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"Compute the fast assortment advisory of one node (ComputeFastAssortmentPlan)"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"post"}
+  path={"/fast-assortment-plans"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+ADR 0020: ranks the items a FAST node should hold in the volume it declared for its curated fast assortment. Method `fast-assortment-v1`, a pure greedy fill: candidates are the node region's items with demand over the 28-day window (or the forecast over the cover horizon with `basis` `demand-forecast-v1`), the top 200 by units among those with a known unit volume (the seller-declared `unitVolumeDm3` of an inbound plan line); each pick maximises (coverUnits + 3 x ordersCompletedByThePick) / footprintDm3, where an order is completed when every distinct item of it is in the assortment, until nothing that fits is left. Orders come from order-sourcing's `FulfillmentReleasedToNode.orderId`; an order with a line outside the node's region is skipped and counted (`spreadOrders`). A new plan supersedes the node's previous one. The plan is advice: nothing moves because of it. Publishes FastAssortmentSuggested. The advisory is opt-in (`FAST_ASSORTMENT_ENABLED`, default off): while off, or when the node declares no fast assortment volume, or is not an ACTIVE vendor fulfilment centre, the answer is `409 node-not-fast` and nothing is stored.
+
+<Heading
+  id={"request"}
+  as={"h2"}
+  className={"openapi-tabs__heading"}
+>
+  <Translate id="theme.openapi.request.title">Request</Translate>
+</Heading>
+
+<ParamsDetails
+  {...require("./compute-fast-assortment-plan.ParamsDetails.json")}
+>
+  
+</ParamsDetails>
+
+<RequestSchema
+  {...require("./compute-fast-assortment-plan.RequestSchema.json")}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  {...require("./compute-fast-assortment-plan.StatusCodes.json")}
+>
+  
+</StatusCodes>
+
+
+      

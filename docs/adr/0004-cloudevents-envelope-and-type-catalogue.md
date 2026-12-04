@@ -20,6 +20,7 @@ Every Kafka message of the retail network is a CloudEvents 1.0 event in structur
 | `InboundShipmentShipped` | `inboundshipment` | `shipmentId` | `retailnetwork.seller-inbound.events` |
 | `InboundShipmentReceived` | `inboundshipment` | `shipmentId` | `retailnetwork.seller-inbound.events` |
 | `PlacementPlanSuggested` | `placementplan` | `planId` | `retailnetwork.seller-inbound.events` |
+| `FastAssortmentSuggested` (ADR 0020) | `fastassortmentplan` | `planId` | `retailnetwork.seller-inbound.events` |
 | `SellerSuspended`, `SellerReinstated` (ADR 0013) | `seller` | `sellerId` | `retailnetwork.seller-inbound.events` |
 | `SellerOnboarded` | `seller` | `sellerId` | `retailnetwork.seller-inbound.analytics` |
 | `InboundPlanConfirmed` | `inboundplan` | `planId` | `retailnetwork.seller-inbound.analytics` |
@@ -36,6 +37,7 @@ type: com.retailnetwork.partner.seller-inbound.inboundshipment.InboundShipmentLa
 type: com.retailnetwork.partner.seller-inbound.inboundshipment.InboundShipmentShipped stream: events
 type: com.retailnetwork.partner.seller-inbound.inboundshipment.InboundShipmentReceived stream: events
 type: com.retailnetwork.partner.seller-inbound.placementplan.PlacementPlanSuggested stream: events
+type: com.retailnetwork.partner.seller-inbound.fastassortmentplan.FastAssortmentSuggested stream: events
 type: com.retailnetwork.partner.seller-inbound.inboundshipment.InboundDiscrepancyRecorded stream: analytics
 type: com.retailnetwork.partner.seller-inbound.seller.SellerComplianceViolationRecorded stream: analytics
 type: com.retailnetwork.partner.seller-inbound.demandforecast.DemandForecastScored stream: analytics

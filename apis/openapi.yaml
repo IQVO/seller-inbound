@@ -26,14 +26,14 @@ info:
       the vendor's receipts (shipments closed, cartons received, discrepancies by kind, compliance violations). It is **informational**: the derived `complianceTier` (`GOOD`, `WATCH`,
       `AT_RISK`) suspends and blocks nothing; suspension stays the human `POST /sellers/{sellerId}/suspensions` command (ADR 0005). A rate whose denominator is zero is omitted, never `NaN`.
     - **No authentication** (consistent with the fleet): the seller is named in the request body and checked against its account.
-    - Every `POST` takes `Idempotency-Key` (1 to 128 printable ASCII characters; missing is `400 idempotency-key-required`, malformed `400 idempotency-key-invalid`); a repeat replays the first response with `Idempotency-Replayed: true` when that response was a success or a refusal that is final for the request (`invalid-cover-days`, `invalid-sscc`), and the same key on a different method, path or body is `409 idempotency-key-reused`. A refusal that depends on state that can change (`validation-failed`, `case-pack-not-uniform`, `case-qty-mismatches-gtin`, `carton-overweight`, `carton-oversize`, `carton-contents-mismatch-plan`, `inbound-capacity-exceeded`, `network-split-destination`, `network-split-unavailable`, `not-found`, `seller-suspended`, `seller-exists`, `node-cannot-receive`, `sscc-not-unique`, `shipment-not-labelled`, `illegal-transition` and `concurrent-update`) is NOT stored: the key is released and the same `Idempotency-Key` executes the request again.
+    - Every `POST` takes `Idempotency-Key` (1 to 128 printable ASCII characters; missing is `400 idempotency-key-required`, malformed `400 idempotency-key-invalid`); a repeat replays the first response with `Idempotency-Replayed: true` when that response was a success or a refusal that is final for the request (`invalid-cover-days`, `invalid-sscc`), and the same key on a different method, path or body is `409 idempotency-key-reused`. A refusal that depends on state that can change (`validation-failed`, `case-pack-not-uniform`, `case-qty-mismatches-gtin`, `carton-overweight`, `carton-oversize`, `carton-contents-mismatch-plan`, `inbound-capacity-exceeded`, `network-split-destination`, `network-split-unavailable`, `not-found`, `seller-suspended`, `seller-exists`, `node-cannot-receive`, `node-not-fast`, `sscc-not-unique`, `shipment-not-labelled`, `illegal-transition` and `concurrent-update`) is NOT stored: the key is released and the same `Idempotency-Key` executes the request again.
     - A NUL character (U+0000) is refused before anything else runs: in a path it is `404 not-found`; in a query string or a JSON body it is `422 validation-failed`, and the `Idempotency-Key` of such a request is not recorded.
       Request bodies are decoded strictly: an unknown field, malformed JSON, an empty body where one is required, trailing data or a body over 4 MiB is `422 validation-failed`.
     - Errors are RFC 9457 `application/problem+json`; the shared problem types are `not-found` 404, `illegal-transition` 409, `concurrent-update` 409 and
       `validation-failed` 422, plus one slug per model `Err...` name.
     - Suspending a suspended seller and reinstating an active one answer `200` with the account and publish no event (ADR 0002 A3). Every other command finds the state it
       needs or answers `illegal-transition`.
-    - Events (AsyncAPI `apis/asyncapi.yaml`): ten types. `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `PlacementPlanSuggested`, `SellerSuspended` and `SellerReinstated` go only to the events topic; the other four (`SellerOnboarded`, `InboundPlanConfirmed`, `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`) go to the analytics topic.
+    - Events (AsyncAPI `apis/asyncapi.yaml`): twelve types. `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `PlacementPlanSuggested`, `FastAssortmentSuggested`, `SellerSuspended` and `SellerReinstated` go only to the events topic; the other five (`SellerOnboarded`, `InboundPlanConfirmed`, `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`, `DemandForecastScored`) go to the analytics topic.
   contact:
     name: seller-inbound maintainers
     url: https://github.com/IQVO/seller-inbound
@@ -52,6 +52,8 @@ tags:
   description: Roadmap feature F6 (ADR 0012). Where forward stock belongs.
 - name: Demand Forecast
   description: Roadmap feature F28 (ADR 0019). The declared demand calendar and the forward regional demand forecast, off by default (FORECAST_ENABLED).
+- name: Fast Assortment
+  description: Roadmap feature F27 (ADR 0020). Which items a fast node should hold in its declared fast assortment volume; opt-in, off by default (FAST_ASSORTMENT_ENABLED).
 - name: Reports
   description: Read-only analytics reports (ADR 0017), served by the separate `si-reports` process over the analytics projection of this context's own events. Off by default in the chart.
 paths:
@@ -1051,6 +1053,164 @@ paths:
           $ref: '#/components/responses/ValidationProblem'
         '500':
           $ref: '#/components/responses/InternalError'
+  /fast-assortment-plans:
+    post:
+      tags:
+      - Fast Assortment
+      operationId: computeFastAssortmentPlan
+      summary: Compute the fast assortment advisory of one node (ComputeFastAssortmentPlan)
+      description: >-
+        ADR 0020: ranks the items a FAST node should hold in the volume it declared
+        for its curated fast assortment. Method `fast-assortment-v1`, a pure greedy
+        fill: candidates are the node region's items with demand over the 28-day
+        window (or the forecast over the cover horizon with `basis`
+        `demand-forecast-v1`), the top 200 by units among those with a known unit
+        volume (the seller-declared `unitVolumeDm3` of an inbound plan line); each
+        pick maximises (coverUnits + 3 x ordersCompletedByThePick) / footprintDm3,
+        where an order is completed when every distinct item of it is in the
+        assortment, until nothing that fits is left. Orders come from
+        order-sourcing's `FulfillmentReleasedToNode.orderId`; an order with a line
+        outside the node's region is skipped and counted (`spreadOrders`). A new plan
+        supersedes the node's previous one. The plan is advice: nothing moves because
+        of it. Publishes FastAssortmentSuggested. The advisory is opt-in
+        (`FAST_ASSORTMENT_ENABLED`, default off): while off, or when the node declares
+        no fast assortment volume, or is not an ACTIVE vendor fulfilment centre, the
+        answer is `409 node-not-fast` and nothing is stored.
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComputeFastAssortmentPlanRequest'
+            example:
+              nodeId: fc-a
+              coverDays: 7
+      responses:
+        '201':
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          description: The computed plan (or replayed for a known Idempotency-Key, when the first answer was stored).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FastAssortmentPlan'
+        '400':
+          $ref: '#/components/responses/IdempotencyKeyProblem'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/StateConflict'
+        '422':
+          $ref: '#/components/responses/ValidationProblem'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags:
+      - Fast Assortment
+      operationId: listFastAssortmentPlans
+      summary: Page the fast assortment plans, newest first
+      description: 'Keyset pagination: `limit` (1..100, default 50) and `cursor` = the `createdAt|planId` pair of the last item; the body carries {items, nextCursor}. Without `nodeId` every node is listed. The route answers an empty list while the advisory is off. A `sellerId` filter is out of scope (ADR 0020).'
+      parameters:
+      - name: nodeId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: One page of plans.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FastAssortmentPlanPage'
+        '422':
+          $ref: '#/components/responses/ValidationProblem'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /fast-assortment-plans/{planId}:
+    get:
+      tags:
+      - Fast Assortment
+      operationId: getFastAssortmentPlan
+      summary: Read one fast assortment plan in any state
+      description: Read-only; an unknown plan fails with not-found.
+      parameters:
+      - name: planId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The plan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FastAssortmentPlan'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /fast-assortment-plans/{planId}/coverage:
+    get:
+      tags:
+      - Fast Assortment
+      operationId: getFastAssortmentCoverage
+      summary: Measure a fast assortment plan against the released demand of its region
+      description: >-
+        ADR 0020: over `from..to` (dates, `to` inclusive; default the 28 days ending
+        today; at most 90 days) from the demand lines of the plan's region.
+        `hitRate` = units of advised items released to the node over units of advised
+        items released to the region. `completedOrderShare` = orders every item of
+        which is advised and which were released whole to the node, over the orders
+        every item of which is advised. A rate whose denominator is zero is omitted.
+      parameters:
+      - name: planId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: The measure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FastAssortmentCoverage'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationProblem'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /inbound-shipments/{shipmentId}:
     get:
       tags:
@@ -1254,7 +1414,7 @@ components:
       name: Idempotency-Key
       in: header
       required: true
-      description: Client-generated key, 1 to 128 printable ASCII characters (a UUID per logical submit). A retry with the same key and the same request replays the first response with `Idempotency-Replayed true` when it was a 2xx or a refusal that is final for the request (`invalid-cover-days`, `invalid-sscc`); the same key on a different method, path or body is `409 idempotency-key-reused`. A refusal that depends on state that can change (`validation-failed`, `case-pack-not-uniform`, `case-qty-mismatches-gtin`, `carton-overweight`, `carton-oversize`, `carton-contents-mismatch-plan`, `inbound-capacity-exceeded`, `network-split-destination`, `network-split-unavailable`, `not-found`, `seller-suspended`, `seller-exists`, `node-cannot-receive`, `sscc-not-unique`, `shipment-not-labelled`, `illegal-transition` and `concurrent-update`) and every 5xx is not stored, so the key is released, the retry executes again, and a different request under a released key is a new request, not `idempotency-key-reused`.
+      description: Client-generated key, 1 to 128 printable ASCII characters (a UUID per logical submit). A retry with the same key and the same request replays the first response with `Idempotency-Replayed true` when it was a 2xx or a refusal that is final for the request (`invalid-cover-days`, `invalid-sscc`); the same key on a different method, path or body is `409 idempotency-key-reused`. A refusal that depends on state that can change (`validation-failed`, `case-pack-not-uniform`, `case-qty-mismatches-gtin`, `carton-overweight`, `carton-oversize`, `carton-contents-mismatch-plan`, `inbound-capacity-exceeded`, `network-split-destination`, `network-split-unavailable`, `not-found`, `seller-suspended`, `seller-exists`, `node-cannot-receive`, `node-not-fast`, `sscc-not-unique`, `shipment-not-labelled`, `illegal-transition` and `concurrent-update`) and every 5xx is not stored, so the key is released, the retry executes again, and a different request under a released key is a new request, not `idempotency-key-reused`.
       schema:
         type: string
         minLength: 1
@@ -1329,7 +1489,7 @@ components:
             detail: an unexpected error occurred
             instance: /inbound-plans
     StateConflict:
-      description: 'The write conflicts with the state of a resource. Problem types: `seller-exists`, `seller-suspended` (`ErrSellerSuspended`), `node-cannot-receive` (`ErrNodeCannotReceive`), `sscc-not-unique`
+      description: 'The write conflicts with the state of a resource. Problem types: `seller-exists`, `seller-suspended` (`ErrSellerSuspended`), `node-cannot-receive` (`ErrNodeCannotReceive`), `node-not-fast` (`ErrNodeNotFast`, ADR 0020), `sscc-not-unique`
         (`ErrSsccNotUnique`), `shipment-not-labelled` (`ErrShipmentNotLabelled`), `illegal-transition` and `concurrent-update` (optimistic-concurrency conflict; re-read and retry), and `idempotency-key-reused` (the `Idempotency-Key` was already used with a different method, path or body; a client bug, do not retry).'
       content:
         application/problem+json:
@@ -1674,6 +1834,175 @@ components:
           - demand-heat-v1
           - demand-forecast-v1
           description: The formula (ADR 0019). Omitted = the service default (`PLACEMENT_BASIS_DEFAULT`, else `demand-heat-v1`).
+    ComputeFastAssortmentPlanRequest:
+      type: object
+      required:
+      - nodeId
+      properties:
+        nodeId:
+          type: string
+        coverDays:
+          type: integer
+          minimum: 1
+          maximum: 28
+          default: 7
+          description: Days of forward demand each advised item should cover.
+        basis:
+          type: string
+          enum:
+          - demand-heat-v1
+          - demand-forecast-v1
+          description: The demand the plan reads (ADR 0019). Omitted = the service default (`PLACEMENT_BASIS_DEFAULT`, else `demand-heat-v1`). A forecast basis without a forecast row falls back to `demand-heat-v1` and the plan records it.
+    FastAssortmentItem:
+      type: object
+      required:
+      - rank
+      - catalogItemId
+      - coverUnits
+      - footprintDm3
+      - completedOrders
+      - score
+      properties:
+        rank:
+          type: integer
+          minimum: 1
+          description: The pick order.
+        catalogItemId:
+          type: string
+        coverUnits:
+          type: integer
+          minimum: 1
+          description: ceil(units x coverDays / windowDays).
+        footprintDm3:
+          type: integer
+          minimum: 1
+          description: coverUnits x the seller-declared unit volume.
+        completedOrders:
+          type: integer
+          minimum: 0
+          description: The orders this pick completed.
+        score:
+          type: integer
+          minimum: 1
+          description: coverUnits + 3 x completedOrders at the time of the pick.
+    FastAssortmentPlan:
+      type: object
+      required:
+      - planId
+      - nodeId
+      - regionId
+      - method
+      - basis
+      - volumeDm3
+      - coverDays
+      - items
+      - unknownVolumeItems
+      - spreadOrders
+      - state
+      - createdAt
+      properties:
+        planId:
+          type: string
+        nodeId:
+          type: string
+        regionId:
+          type: string
+          description: The node's region when the plan was computed.
+        method:
+          type: string
+          description: fast-assortment-v1.
+        basis:
+          type: string
+          enum:
+          - demand-heat-v1
+          - demand-forecast-v1
+          description: The demand the plan REALLY used.
+        volumeDm3:
+          type: integer
+          description: The fast assortment volume of the node at compute time.
+        coverDays:
+          type: integer
+        items:
+          type: array
+          description: The advised items in pick order; empty is a legal plan.
+          items:
+            $ref: '#/components/schemas/FastAssortmentItem'
+        unknownVolumeItems:
+          type: integer
+          minimum: 0
+          description: Region items left out because no unit volume is known.
+        spreadOrders:
+          type: integer
+          minimum: 0
+          description: Orders skipped because they were released outside the node's region.
+        state:
+          type: string
+          enum:
+          - SUGGESTED
+          - SUPERSEDED
+        createdAt:
+          type: string
+          format: date-time
+        supersededAt:
+          type: string
+          format: date-time
+    FastAssortmentPlanPage:
+      type: object
+      required:
+      - items
+      - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FastAssortmentPlan'
+        nextCursor:
+          type: string
+          description: Empty on the last page; else the `createdAt|planId` pair of the last item.
+    FastAssortmentCoverage:
+      type: object
+      required:
+      - planId
+      - nodeId
+      - from
+      - to
+      - advisedUnitsAtNode
+      - advisedUnitsInRegion
+      - ordersWholeInPlan
+      - ordersWholeInPlanAtNode
+      properties:
+        planId:
+          type: string
+        nodeId:
+          type: string
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        advisedUnitsAtNode:
+          type: integer
+          minimum: 0
+        advisedUnitsInRegion:
+          type: integer
+          minimum: 0
+        hitRate:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: advisedUnitsAtNode / advisedUnitsInRegion; omitted when the region released none of the advised items.
+        ordersWholeInPlan:
+          type: integer
+          minimum: 0
+        ordersWholeInPlanAtNode:
+          type: integer
+          minimum: 0
+        completedOrderShare:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: ordersWholeInPlanAtNode / ordersWholeInPlan; omitted when no order could be filled from the plan.
     CreateDemandCalendarEntryRequest:
       type: object
       required:

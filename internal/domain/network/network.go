@@ -65,6 +65,9 @@ type Node struct {
 	RegionID        string
 	Limits          *InboundLimits
 	ProfileRevision int
+	// FastAssortmentVolumeDm3 is the volume (dm3) the node declared for its
+	// curated fast assortment (ADR 0020); 0 = none, the node is not a fast node.
+	FastAssortmentVolumeDm3 int
 }
 
 // CanReceive returns ErrNodeCannotReceive unless the node is ACTIVE and its type
@@ -129,10 +132,16 @@ func (n Node) moveTo(id string, to NodeStatus) Node {
 // ProfileDeclared folds NodeOperationalProfileDeclared: only a revision newer
 // than the one held replaces the limits (nil limits = none declared).
 func (n Node) ProfileDeclared(id string, revision int, limits *InboundLimits) Node {
+	return n.ProfileDeclaredFast(id, revision, limits, 0)
+}
+
+// ProfileDeclaredFast is ProfileDeclared for a profile that may also declare
+// the node's fast assortment volume (ADR 0020); 0 = the profile declares none.
+func (n Node) ProfileDeclaredFast(id string, revision int, limits *InboundLimits, fastVolumeDm3 int) Node {
 	out := n
 	out.ID = id
 	if revision > out.ProfileRevision {
-		out.ProfileRevision, out.Limits = revision, limits
+		out.ProfileRevision, out.Limits, out.FastAssortmentVolumeDm3 = revision, limits, fastVolumeDm3
 	}
 	return out
 }

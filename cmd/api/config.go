@@ -35,6 +35,10 @@ type runtimeEnv struct {
 	// placementBasis is the default basis of a compute command (ADR 0019).
 	forecastEnabled bool
 	placementBasis  string
+	// fastAssortmentEnabled and fastAssortmentVolumes are the opt-in settings of
+	// the fast assortment advisory (ADR 0020).
+	fastAssortmentEnabled bool
+	fastAssortmentVolumes map[string]int
 }
 
 // loadRuntime validates the environment before anything is opened or bound.
@@ -57,6 +61,9 @@ func loadRuntime(env func(string) string) (runtimeEnv, error) {
 		rt.groups[name] = env(name)
 	}
 	if err := loadForecast(env, &rt); err != nil {
+		return runtimeEnv{}, err
+	}
+	if err := loadFastAssortment(env, &rt); err != nil {
 		return runtimeEnv{}, err
 	}
 	rt.ssccPrefix = strings.TrimSpace(env("SSCC_COMPANY_PREFIX"))

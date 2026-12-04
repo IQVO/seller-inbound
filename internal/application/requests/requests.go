@@ -90,6 +90,9 @@ type NodeProfileDeclared struct {
 	NodeID          string
 	ProfileRevision int
 	Inbound         *NodeInbound
+	// FastAssortmentVolumeDm3 is the volume the node declared for its curated
+	// fast assortment (ADR 0020); 0 = none.
+	FastAssortmentVolumeDm3 int
 }
 
 // NodeLifecycle is a consumed NodeActivated, NodeSuspended or NodeRetired.
@@ -142,6 +145,9 @@ type ReleaseLine struct {
 	LineNo        int
 	CatalogItemID string
 	Quantity      int
+	// OrderID is the customer order of the line (ADR 0020); empty when the
+	// release carries none.
+	OrderID string
 }
 
 // FulfillmentReleased is the consumed order-sourcing
@@ -189,4 +195,13 @@ type CreateCalendarEntry struct {
 	StartDate time.Time
 	EndDate   time.Time
 	LiftBps   int
+}
+
+// ComputeFastAssortmentPlan is command ComputeFastAssortmentPlan (ADR 0020).
+// CoverDays is 0 when the client omitted it (the use case applies the default);
+// Basis empty means the service default (PLACEMENT_BASIS_DEFAULT).
+type ComputeFastAssortmentPlan struct {
+	NodeID    string
+	CoverDays int
+	Basis     string
 }

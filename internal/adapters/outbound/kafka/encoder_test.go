@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/claudioed/seller-inbound/internal/adapters/kafka/cloudevents"
+	"github.com/claudioed/seller-inbound/internal/domain/fastassortment"
 	"github.com/claudioed/seller-inbound/internal/domain/forecast"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundplan"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundshipment"
@@ -122,6 +123,17 @@ func TestEncoder_GoldenWireFormatOfEveryPublishedEvent(t *testing.T) {
 		{placementplan.PlacementPlanSuggested{Header: hdr(), PlanID: "plp-2", SellerID: "S-1", CatalogItemID: "item-quiet",
 			Basis: placementplan.Basis, CreatedAt: t0}, "placementplan", "PlacementPlanSuggested", "plp-2", "events", TopicEvents,
 			`{"planId":"plp-2","sellerId":"S-1","catalogItemId":"item-quiet","basis":"demand-heat-v1","suggestions":[],"createdAt":"2026-10-24T13:00:00Z"}`},
+		{fastassortment.FastAssortmentSuggested{Header: hdr(), PlanID: "fap-1", NodeID: "fc-a", RegionID: "reg-east", Method: fastassortment.Method,
+			Basis: fastassortment.BasisHeat, VolumeDm3: 1000, CoverDays: 7, UnknownVolumeItems: 2, SpreadOrders: 1, CreatedAt: t0,
+			Items: []fastassortment.PickedItem{{Rank: 1, CatalogItemID: "item-1", CoverUnits: 70, FootprintDm3: 70, CompletedOrders: 1, Score: 73}}},
+			"fastassortmentplan", "FastAssortmentSuggested", "fap-1", "events", TopicEvents,
+			`{"planId":"fap-1","nodeId":"fc-a","regionId":"reg-east","method":"fast-assortment-v1","basis":"demand-heat-v1","volumeDm3":1000,` +
+				`"coverDays":7,"items":[{"rank":1,"catalogItemId":"item-1","coverUnits":70,"footprintDm3":70,"completedOrders":1,"score":73}],` +
+				`"unknownVolumeItems":2,"spreadOrders":1,"createdAt":"2026-10-24T13:00:00Z"}`},
+		{fastassortment.FastAssortmentSuggested{Header: hdr(), PlanID: "fap-2", NodeID: "fc-b", RegionID: "reg-east", Method: fastassortment.Method,
+			Basis: fastassortment.BasisForecast, VolumeDm3: 50, CoverDays: 14, CreatedAt: t0}, "fastassortmentplan", "FastAssortmentSuggested", "fap-2", "events", TopicEvents,
+			`{"planId":"fap-2","nodeId":"fc-b","regionId":"reg-east","method":"fast-assortment-v1","basis":"demand-forecast-v1","volumeDm3":50,` +
+				`"coverDays":14,"items":[],"unknownVolumeItems":0,"spreadOrders":0,"createdAt":"2026-10-24T13:00:00Z"}`},
 		{forecast.NewScored(forecast.ScoreRow{Method: forecast.Method, RegionID: "reg-east", WeekStart: time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC),
 			ForecastUnits: 10, ActualUnits: 12, AbsErrorUnits: 2, ItemCount: 1, ScoredAt: t0}),
 			"demandforecast", "DemandForecastScored", "seasonal-calendar-v1:reg-east:2026-12-14", "analytics", TopicAnalytics,

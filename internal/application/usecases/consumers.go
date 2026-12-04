@@ -64,7 +64,7 @@ func (s *Service) ApplyNodeRegistered(ctx context.Context, eventID string, in re
 // ApplyNodeProfileDeclared records the inbound limits of a node profile revision.
 func (s *Service) ApplyNodeProfileDeclared(ctx context.Context, eventID string, in requests.NodeProfileDeclared) error {
 	return s.foldNode(ctx, eventID, evNodeProfile, in.NodeID, func(n network.Node) (network.Node, error) {
-		return n.ProfileDeclared(in.NodeID, in.ProfileRevision, limitsFromRequest(in.Inbound)), nil
+		return n.ProfileDeclaredFast(in.NodeID, in.ProfileRevision, limitsFromRequest(in.Inbound), max(in.FastAssortmentVolumeDm3, 0)), nil
 	})
 }
 
@@ -232,7 +232,8 @@ func (s *Service) ApplyFulfillmentReleased(ctx context.Context, eventID string, 
 		release := network.DemandRelease{AssignmentID: in.AssignmentID, GroupNo: in.GroupNo, NodeID: in.NodeID,
 			ReleasedAt: in.ReleasedAt, Lines: make([]network.ReleaseLine, len(in.Lines))}
 		for i, l := range in.Lines {
-			release.Lines[i] = network.ReleaseLine{LineNo: l.LineNo, CatalogItemID: l.CatalogItemID, Quantity: l.Quantity}
+			release.Lines[i] = network.ReleaseLine{LineNo: l.LineNo, CatalogItemID: l.CatalogItemID, Quantity: l.Quantity,
+				OrderID: network.OrderIDOf(l.OrderID)}
 		}
 		if err := release.Validate(); err != nil {
 			return err

@@ -30,6 +30,10 @@ type DemandLine struct {
 	CatalogItemID string
 	Quantity      int
 	ReleasedAt    time.Time
+	// OrderID is the customer order the line belongs to, as order-sourcing
+	// released it; empty for a line recorded before ADR 0020 or released
+	// without one. It is the co-occurrence fact of the fast assortment.
+	OrderID string
 }
 
 // DemandRelease is one FulfillmentReleasedToNode event folded into
@@ -48,6 +52,18 @@ type ReleaseLine struct {
 	LineNo        int
 	CatalogItemID string
 	Quantity      int
+	// OrderID is the order of the line (ADR 0020); empty when unknown.
+	OrderID string
+}
+
+// OrderIDOf keeps a consumed order id only when it is a valid id: the order id
+// is a co-occurrence hint, so a value the context cannot hold must never
+// dead-letter the release that carries the demand itself.
+func OrderIDOf(raw string) string {
+	if shared.ValidID(raw) {
+		return raw
+	}
+	return ""
 }
 
 // Validate checks the release before it is recorded. A release with no lines
@@ -85,7 +101,7 @@ func (r DemandRelease) LinesOf() []DemandLine {
 	out := make([]DemandLine, 0, len(r.Lines))
 	for _, l := range r.Lines {
 		out = append(out, DemandLine{AssignmentID: r.AssignmentID, GroupNo: r.GroupNo, LineNo: l.LineNo,
-			NodeID: r.NodeID, CatalogItemID: l.CatalogItemID, Quantity: l.Quantity, ReleasedAt: r.ReleasedAt})
+			NodeID: r.NodeID, CatalogItemID: l.CatalogItemID, Quantity: l.Quantity, ReleasedAt: r.ReleasedAt, OrderID: l.OrderID})
 	}
 	return out
 }
