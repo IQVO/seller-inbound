@@ -129,7 +129,12 @@ func (s *Server) handleSellerInboundPerformance(w http.ResponseWriter, r *http.R
 		writeInternal(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, performanceBody(rg, report.PerformanceDays(counts, items, latencies)))
+	covers, err := s.Reader.CoverDays(r.Context(), rg)
+	if err != nil {
+		writeInternal(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, performanceBody(rg, report.WithCover(report.PerformanceDays(counts, items, latencies), covers)))
 }
 
 func (s *Server) handleFreshness(w http.ResponseWriter, r *http.Request) {

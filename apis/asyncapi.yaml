@@ -21,7 +21,7 @@ info:
     Event catalog for the **seller-inbound** bounded context of the retail network (partner tier): the seller-facing front door for stock coming into the network.
     The REST contract is `apis/openapi.yaml`.
 
-    **Published.** Twelve types. `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `PlacementPlanSuggested`, `FastAssortmentSuggested`, `SellerSuspended` and `SellerReinstated` go ONLY to `retailnetwork.seller-inbound.events` (the seller status events are integration facts since ADR 0013); the other five (`SellerOnboarded`, `InboundPlanConfirmed`, `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`, `DemandForecastScored`) go ONLY to `retailnetwork.seller-inbound.analytics` (the model marks them analytics only). Every event leaves through a **transactional outbox**: the aggregate row and the already-encoded events are written in ONE database transaction and an always-on relay drains them to Kafka (at-least-once; the CloudEvents `id` is stored with the outbox row, so a retry republishes the same `id`).
+    **Published.** Thirteen types. `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `PlacementPlanSuggested`, `FastAssortmentSuggested`, `SellerSuspended` and `SellerReinstated` go ONLY to `retailnetwork.seller-inbound.events` (the seller status events are integration facts since ADR 0013); the other six (`SellerOnboarded`, `InboundPlanConfirmed`, `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`, `DemandForecastScored`, `SellerItemCoverChanged`) go ONLY to `retailnetwork.seller-inbound.analytics` (the model marks them analytics only). Every event leaves through a **transactional outbox**: the aggregate row and the already-encoded events are written in ONE database transaction and an always-on relay drains them to Kafka (at-least-once; the CloudEvents `id` is stored with the outbox row, so a retry republishes the same `id`).
 
     **Consumed.** Eleven types from four producers (ADR 0003, ADR 0012): node-topology `NodeRegistered`, `NodeOperationalProfileDeclared`, `NodeActivated`, `NodeSuspended`, `NodeRetired` (local NodeInboundView); offer-availability `CatalogItemPackagingDeclared`, `CatalogItemPackLevelRetired` (local CatalogPackagingView), `ListingAvailabilityChanged` (DemandHeatView, the declared-availability half); order-sourcing `FulfillmentReleasedToNode`, `FulfillmentCancelled` (DemandHeatView, the demand half); vendor-connectivity `InboundReceiptSubmitted`. Each is deduplicated on the CloudEvents `id` in the `processed_events` inbox table and dispatched on the full `type`; a message that is not a valid CloudEvents 1.0 envelope is skipped with a WARN and a type this context does not act on is ignored (both are committed past). `data` is decoded tolerantly (unknown fields are ignored). Offsets are committed only after the handler succeeded; a transient failure retries the same message with capped exponential backoff, and a payload that can never be applied (a value the domain refuses, a forbidden transition, an unknown shipment) or an exhausted retry budget is dead-lettered to `<topic>.dlq` with the headers `x-dlq-source-topic`, `x-dlq-source-partition`, `x-dlq-source-offset`, `x-dlq-error` and `x-dlq-failed-at`. The consumed `data` below lists only the fields this context relies on. There are no synchronous calls to any neighbour.
 
@@ -61,7 +61,7 @@ channels:
   sellerInboundAnalytics:
     address: retailnetwork.seller-inbound.analytics
     title: seller-inbound analytics topic
-    description: Analytics-only events. No other context consumes them; this context's own analytics projector (`cmd/si-projector`, consumer group `ANALYTICS_CONSUMER_GROUP`, ADR 0017) reads `InboundPlanConfirmed` and `DemandForecastScored` from here, together with the events topic, into a separate analytical database.
+    description: Analytics-only events. No other context consumes them; this context's own analytics projector (`cmd/si-projector`, consumer group `ANALYTICS_CONSUMER_GROUP`, ADR 0017) reads `InboundPlanConfirmed`, `DemandForecastScored` and `SellerItemCoverChanged` from here, together with the events topic, into a separate analytical database.
     messages:
       SellerOnboarded:
         $ref: '#/components/messages/SellerOnboarded'
@@ -73,6 +73,8 @@ channels:
         $ref: '#/components/messages/SellerComplianceViolationRecorded'
       DemandForecastScored:
         $ref: '#/components/messages/DemandForecastScored'
+      SellerItemCoverChanged:
+        $ref: '#/components/messages/SellerItemCoverChanged'
   nodeTopologyEvents:
     address: retailnetwork.node-topology.events
     title: node-topology integration topic
@@ -139,7 +141,7 @@ operations:
     action: send
     title: Publish seller-inbound analytics events
     summary: Publish the analytics-only events through the transactional outbox.
-    description: SellerOnboarded, InboundPlanConfirmed, InboundDiscrepancyRecorded, SellerComplianceViolationRecorded and DemandForecastScored go ONLY to `retailnetwork.seller-inbound.analytics`;
+    description: SellerOnboarded, InboundPlanConfirmed, InboundDiscrepancyRecorded, SellerComplianceViolationRecorded, DemandForecastScored and SellerItemCoverChanged go ONLY to `retailnetwork.seller-inbound.analytics`;
       no context consumes them.
     tags:
     - name: seller
@@ -151,6 +153,7 @@ operations:
     - $ref: '#/channels/sellerInboundAnalytics/messages/InboundDiscrepancyRecorded'
     - $ref: '#/channels/sellerInboundAnalytics/messages/SellerComplianceViolationRecorded'
     - $ref: '#/channels/sellerInboundAnalytics/messages/DemandForecastScored'
+    - $ref: '#/channels/sellerInboundAnalytics/messages/SellerItemCoverChanged'
   receiveNodeTopologyEvents:
     action: receive
     title: Receive node-topology events
@@ -358,6 +361,42 @@ components:
             absErrorUnits: 18
             itemCount: 12
             scoredAt: '2026-12-21T02:00:00Z'
+    SellerItemCoverChanged:
+      name: SellerItemCoverChanged
+      x-no-consumer-reason: Analytics-only fact (ADR 0021); published to the analytics topic for reporting and no context in the network consumes it (this context's own projector does not count as a consumer).
+      title: A seller's item changed its low-cover state
+      summary: The days-of-supply job assessed an item for the first time, or its low-cover state changed.
+      description: '`type` = `com.retailnetwork.partner.seller-inbound.seller.SellerItemCoverChanged`; subject and key = `sellerId`; stream `analytics`. A STATE-CHANGE fact (not "cover low"):
+        raised by the daily days-of-supply job (`COVER_ENABLED`, ADR 0021) on the first assessment of a (seller, item) and whenever `low` changes, so both the transition into low cover and the
+        recovery are on the topic and the low-cover share has its denominator. `low` is true when BOTH `coverBackDays` (stock over the trailing 28-day demand) and `coverForwardDays` (stock over the
+        forecast-scaled demand) are under `thresholdDays` (`LOW_COVER_DAYS`, default 28). `forwardBasis` is `FORECAST` when the forecast scaled the demand and `TRAILING_ONLY` when it did not
+        (no forecast row), in which case the two looks are equal. No PII, no money. Analytics only.'
+      contentType: application/cloudevents+json
+      tags:
+      - name: seller
+      payload:
+        $ref: '#/components/schemas/SellerItemCoverChangedEvent'
+      examples:
+      - name: sellerItemCoverChanged
+        summary: An item of seller-77 fell under four weeks of cover.
+        payload:
+          specversion: '1.0'
+          id: 3f6c2a9e-8b1d-4c7a-9e55-0d2f6b7a1cc4
+          source: /retailnetwork/seller-inbound
+          type: com.retailnetwork.partner.seller-inbound.seller.SellerItemCoverChanged
+          subject: seller-77
+          time: '2026-12-05T03:00:00Z'
+          datacontenttype: application/json
+          dataschema: urn:retailnetwork:seller-inbound:analytics:SellerItemCoverChanged:v1
+          data:
+            sellerId: seller-77
+            catalogItemId: item-004512
+            low: true
+            coverBackDays: 20
+            coverForwardDays: 9.33
+            forwardBasis: FORECAST
+            thresholdDays: 28
+            assessedAt: '2026-12-05T03:00:00Z'
     PlacementPlanSuggested:
       name: PlacementPlanSuggested
       x-no-consumer-reason: Analytics only in v1 (ADR 0012); no context consumes it yet. Published to the events topic so an agreed consumer can subscribe without a breaking change.
@@ -1369,6 +1408,9 @@ components:
               asOf:
                 type: string
                 format: date-time
+              ownerRef:
+                type: string
+                description: The owning seller (sellerId); omitted for operator stock. ADR 0021 keeps the stock of a KNOWN seller per (seller, item, node) for the days-of-supply signal; the placement view still keys on (item, node).
     FulfillmentReleasedToNodeIn:
       allOf:
       - $ref: '#/components/schemas/CloudEventEnvelope'
@@ -1423,6 +1465,9 @@ components:
                     assignmentId:
                       type: string
                       description: On a merged release, the member the line belongs to.
+                    ownerRef:
+                      type: string
+                      description: The seller whose stock the line takes; omitted when operator-owned. ADR 0021 keeps it as the seller's demand for the days-of-supply signal (a value that is not a valid owner reference is dropped, the demand still counts).
     FulfillmentCancelledIn:
       allOf:
       - $ref: '#/components/schemas/CloudEventEnvelope'
@@ -1442,6 +1487,49 @@ components:
                 type: integer
               reason:
                 type: string
+    SellerItemCoverChangedEvent:
+      allOf:
+      - $ref: '#/components/schemas/CloudEventEnvelope'
+      - type: object
+        properties:
+          data:
+            type: object
+            required:
+            - sellerId
+            - catalogItemId
+            - low
+            - coverBackDays
+            - coverForwardDays
+            - forwardBasis
+            - thresholdDays
+            - assessedAt
+            properties:
+              sellerId:
+                type: string
+              catalogItemId:
+                type: string
+              low:
+                type: boolean
+                description: True when both looks are under `thresholdDays`.
+              coverBackDays:
+                type: number
+                minimum: 0
+                description: The seller's stock over its trailing 28-day daily demand, two decimals.
+              coverForwardDays:
+                type: number
+                minimum: 0
+                description: The stock over the forecast-scaled daily demand, two decimals; equals `coverBackDays` when `forwardBasis` is `TRAILING_ONLY`.
+              forwardBasis:
+                type: string
+                enum:
+                - FORECAST
+                - TRAILING_ONLY
+              thresholdDays:
+                type: integer
+                minimum: 1
+              assessedAt:
+                type: string
+                format: date-time
     DemandForecastScoredEvent:
       allOf:
       - $ref: '#/components/schemas/CloudEventEnvelope'

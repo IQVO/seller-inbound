@@ -65,6 +65,14 @@ func startBackground(ad adapters, rt runtimeEnv, svc *usecases.Service, logger *
 			runLoop(ctx, logger, forecastLoop.name, forecastTick, forecastPass(svc))
 		}()
 	}
+	if rt.coverEnabled {
+		coverLoop := &worker{name: "days of supply", done: make(chan struct{})}
+		workers = append(workers, coverLoop)
+		go func() {
+			defer close(coverLoop.done)
+			runLoop(ctx, logger, coverLoop.name, forecastTick, coverPass(svc))
+		}()
+	}
 	return workers, func() {
 		stop()
 		for _, closeFn := range closers {
@@ -84,6 +92,16 @@ func forecastPass(svc *usecases.Service) func(context.Context) (int, error) {
 	return func(ctx context.Context) (int, error) {
 		out, err := svc.RefreshForecast(ctx)
 		return out.Rows + out.Scores, err
+	}
+}
+
+// coverPass adapts one days-of-supply pass to a loop body: the count it
+// reports is the items assessed. The pass itself runs at most once per UTC day
+// (ADR 0021), so the hourly tick only bounds the delay after a restart.
+func coverPass(svc *usecases.Service) func(context.Context) (int, error) {
+	return func(ctx context.Context) (int, error) {
+		out, err := svc.RefreshCover(ctx)
+		return out.Assessed, err
 	}
 }
 

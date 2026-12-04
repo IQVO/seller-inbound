@@ -39,6 +39,10 @@ type runtimeEnv struct {
 	// the fast assortment advisory (ADR 0020).
 	fastAssortmentEnabled bool
 	fastAssortmentVolumes map[string]int
+	// coverEnabled starts the days-of-supply job (COVER_ENABLED) and
+	// lowCoverDays is its threshold (LOW_COVER_DAYS, ADR 0021).
+	coverEnabled bool
+	lowCoverDays int
 }
 
 // loadRuntime validates the environment before anything is opened or bound.
@@ -64,6 +68,9 @@ func loadRuntime(env func(string) string) (runtimeEnv, error) {
 		return runtimeEnv{}, err
 	}
 	if err := loadFastAssortment(env, &rt); err != nil {
+		return runtimeEnv{}, err
+	}
+	if err := loadCover(env, &rt); err != nil {
 		return runtimeEnv{}, err
 	}
 	rt.ssccPrefix = strings.TrimSpace(env("SSCC_COMPANY_PREFIX"))

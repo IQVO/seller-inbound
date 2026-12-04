@@ -32,6 +32,11 @@ type PerformanceRow struct {
 	LatencySamples    int
 	LatencyP50        *float64
 	LatencyP95        *float64
+	// AssessedItems, LowCoverItems and LowCoverShare come from WithCover (ADR
+	// 0021); the share is nil when no item is assessed.
+	AssessedItems int
+	LowCoverItems int
+	LowCoverShare *float64
 }
 
 // PerformanceDays merges the three per-day aggregates into one row per UTC day

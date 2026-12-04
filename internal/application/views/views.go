@@ -147,6 +147,21 @@ type SellerScorecard struct {
 	DiscrepanciesByKind        map[string]int
 	ComplianceViolations       int
 	ComplianceTier             string
+	// AssessedItems, LowCoverItems and LowCoverShare are the days-of-supply
+	// measure (ADR 0021): the current state, not the window. The share is nil
+	// when no item is assessed.
+	AssessedItems int
+	LowCoverItems int
+	LowCoverShare *float64
+}
+
+// CoverRefresh is what one pass of the cover job did: Skipped when it did not
+// run (switch off, or already run on this UTC day), the items assessed and how
+// many of them changed `low` (and so raised an event).
+type CoverRefresh struct {
+	Skipped  bool
+	Assessed int
+	Changed  int
 }
 
 // PlacementSuggestion is one node's share of a placement plan's region target,
@@ -189,6 +204,29 @@ type CapacityAllocations struct {
 	SellerID string
 	Month    string
 	Items    []CapacityAllocation
+}
+
+// OutlookNode is one node of one month of the capacity outlook (ADR 0021). The
+// pointers are omitted on the wire when unknown.
+type OutlookNode struct {
+	NodeID      string
+	LimitDm3    *int64
+	ReservedDm3 int64
+	ExpectedDm3 *int64
+	HeadroomDm3 *int64
+	Basis       string
+}
+
+// OutlookMonth is one month of the outlook: CURRENT or ESTIMATE.
+type OutlookMonth struct {
+	Month string
+	Kind  string
+	Nodes []OutlookNode
+}
+
+// CapacityOutlook is the current month and the next two (ADR 0021).
+type CapacityOutlook struct {
+	Months []OutlookMonth
 }
 
 // CalendarEntry is one entry of the demand calendar (ADR 0019).

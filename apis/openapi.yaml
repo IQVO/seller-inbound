@@ -33,7 +33,7 @@ info:
       `validation-failed` 422, plus one slug per model `Err...` name.
     - Suspending a suspended seller and reinstating an active one answer `200` with the account and publish no event (ADR 0002 A3). Every other command finds the state it
       needs or answers `illegal-transition`.
-    - Events (AsyncAPI `apis/asyncapi.yaml`): twelve types. `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `PlacementPlanSuggested`, `FastAssortmentSuggested`, `SellerSuspended` and `SellerReinstated` go only to the events topic; the other five (`SellerOnboarded`, `InboundPlanConfirmed`, `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`, `DemandForecastScored`) go to the analytics topic.
+    - Events (AsyncAPI `apis/asyncapi.yaml`): thirteen types. `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `PlacementPlanSuggested`, `FastAssortmentSuggested`, `SellerSuspended` and `SellerReinstated` go only to the events topic; the other six (`SellerOnboarded`, `InboundPlanConfirmed`, `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`, `DemandForecastScored`, `SellerItemCoverChanged`) go to the analytics topic.
   contact:
     name: seller-inbound maintainers
     url: https://github.com/IQVO/seller-inbound
@@ -195,6 +195,10 @@ paths:
         is 2.0 or more, or there are 5 or more violations; otherwise `WATCH` when the rate is below 0.98, the discrepancy rate is 0.5 or more, or there is at least 1 violation; otherwise `GOOD`.
         The tier is **informational**: it changes nothing about the seller, who stays `ACTIVE` or `SUSPENDED` by the human commands only. A suspended seller has a scorecard too.
         The read publishes no event.
+
+        `assessedItems`, `lowCoverItems` and `lowCoverShare` are the days-of-supply measure (ADR 0021): of the seller's items with demand, how many were assessed and how many are
+        low on cover (both the trailing and the forecast look under `LOW_COVER_DAYS`). They read the CURRENT assessment, so the `window` parameter does not apply to them; they are
+        `0` while `COVER_ENABLED` is off or nothing is assessed, `lowCoverShare` is omitted when `assessedItems` is 0 (four decimals), and they never enter `complianceTier`.
       parameters:
       - $ref: '#/components/parameters/SellerIdPath'
       - $ref: '#/components/parameters/ScorecardWindow'
@@ -223,6 +227,9 @@ paths:
                       Short: 2
                     complianceViolations: 1
                     complianceTier: WATCH
+                    assessedItems: 8
+                    lowCoverItems: 2
+                    lowCoverShare: 0.25
                 noShipments:
                   summary: A seller with no closed shipment in the window; the rates are omitted
                   value:
@@ -236,6 +243,8 @@ paths:
                     discrepanciesByKind: {}
                     complianceViolations: 0
                     complianceTier: GOOD
+                    assessedItems: 0
+                    lowCoverItems: 0
         '400':
           $ref: '#/components/responses/InvalidWindow'
         '404':
@@ -260,8 +269,21 @@ paths:
         `month` is a `YYYY-MM` key and defaults to the current month. The gate itself is enforced only when the node's declared
         monthly volume AND every line's seller-declared `unitVolumeDm3` are known; otherwise the plan is allowed and carries
         `capacityEnforced: false` (record-and-allow, ADR 0015).
+
+        `outlook=true` adds an `outlook` (ADR 0021): the current month and the next two, per node where the seller has a reservation in the current or the previous
+        month. `limitDm3` is the node's declared monthly volume x the seller's current tier factor (omitted when the node declares none); `reservedDm3` is 0 for an
+        `ESTIMATE` month; `expectedDm3` is the rounded mean of the seller's reservations at the node over the three months before this one that have a row (omitted without history);
+        `headroomDm3` is `limitDm3 - expectedDm3` (omitted if either is). `basis` is `DECLARED_FLAT`: node-topology declares ONE monthly volume, so the forward months carry it flat;
+        this is an estimate, not a capacity plan. Without the query (or with `outlook=false`) the answer is the one it always was.
       parameters:
       - $ref: '#/components/parameters/SellerIdPath'
+      - name: outlook
+        in: query
+        required: false
+        description: '`true` adds the capacity outlook (ADR 0021); default `false`.'
+        schema:
+          type: boolean
+          default: false
       - name: month
         in: query
         required: false
@@ -1270,6 +1292,7 @@ paths:
         - `shipments_received`: `InboundShipmentReceived` events of the day (`receivedAt`).
         - `received_eaches` and `received_item_count`: the eaches and the distinct GTINs of EVERY `received` line of the day's receipts (ADR 0014). `received_by_item` lists at most 10 of them, most eaches first, ties by GTIN; `publications` is the number of receipts that listed the GTIN, `catalog_item_id` is present when a line of that day resolved it. A receipt published before ADR 0014 has no lines.
         - `advisory_to_receipt_samples`, `advisory_to_receipt_p50_seconds`, `advisory_to_receipt_p95_seconds`: for every received line that resolved its `catalogItemId`, the seconds from the LATEST placement advisory of the same seller and item at or before the receipt to the receipt (continuous percentiles); a line without such an advisory is not a sample. Nothing in the own facts links an advisory to a shipment, so this is the time since the seller's latest advice about the item, not a causal lead time. Both percentiles are `null` on a day without a sample.
+        - `assessed_items`, `low_cover_items`, `low_cover_share` (ADR 0021): from the `SellerItemCoverChanged` events, the (seller, item) pairs whose LATEST state at the end of the day is assessed, how many of those are low on cover, and their share (four decimals; `null` when none is assessed). A pair last changed before the range still counts; a day with no cover event shows 0, 0 and `null` (or is absent when it has no other fact either). Empty while `COVER_ENABLED` is off.
 
         Not reported, because this context publishes no event for it: inbound capacity allocations granted or refused and the reasons of a refusal (the capacity gate answers `inbound-capacity-exceeded` and publishes nothing).
       parameters:
@@ -1303,6 +1326,9 @@ paths:
                   advisory_to_receipt_samples: 2
                   advisory_to_receipt_p50_seconds: 9000
                   advisory_to_receipt_p95_seconds: 13860
+                  assessed_items: 8
+                  low_cover_items: 2
+                  low_cover_share: 0.25
         '400':
           $ref: '#/components/responses/InvalidReportRange'
         '500':
@@ -1618,6 +1644,8 @@ components:
       - discrepanciesByKind
       - complianceViolations
       - complianceTier
+      - assessedItems
+      - lowCoverItems
       properties:
         sellerId:
           type: string
@@ -1686,6 +1714,22 @@ components:
           - WATCH
           - AT_RISK
           example: WATCH
+        assessedItems:
+          type: integer
+          minimum: 0
+          description: Items of the seller with demand that the days-of-supply job assessed (ADR 0021). The current state; the `window` does not apply. 0 while `COVER_ENABLED` is off.
+          example: 8
+        lowCoverItems:
+          type: integer
+          minimum: 0
+          description: Of those, the items low on cover.
+          example: 2
+        lowCoverShare:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: '`lowCoverItems / assessedItems`, four decimals. Omitted when `assessedItems` is 0.'
+          example: 0.25
     PlanLine:
       type: object
       description: One line of an inbound plan, in eaches.
@@ -1812,6 +1856,76 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CapacityAllocation'
+        outlook:
+          $ref: '#/components/schemas/CapacityOutlook'
+    CapacityOutlook:
+      type: object
+      description: The current month and the next two (ADR 0021). Present only with `outlook=true`.
+      required:
+      - months
+      properties:
+        months:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/CapacityOutlookMonth'
+    CapacityOutlookMonth:
+      type: object
+      required:
+      - month
+      - kind
+      - nodes
+      properties:
+        month:
+          type: string
+          pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+          example: '2026-12'
+        kind:
+          type: string
+          enum:
+          - CURRENT
+          - ESTIMATE
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/CapacityOutlookNode'
+    CapacityOutlookNode:
+      type: object
+      required:
+      - nodeId
+      - reservedDm3
+      - basis
+      properties:
+        nodeId:
+          type: string
+          example: node-0f3a91
+        limitDm3:
+          type: integer
+          format: int64
+          description: The node's declared monthly volume x the seller's current tier factor. Omitted when the node declares none.
+          example: 1000
+        reservedDm3:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The seller's reservation at the node in that month; 0 for an `ESTIMATE` month.
+          example: 300
+        expectedDm3:
+          type: integer
+          format: int64
+          description: Rounded mean of the seller's reservations at the node over the three months before the current one that have a row. Omitted without history.
+          example: 150
+        headroomDm3:
+          type: integer
+          format: int64
+          description: '`limitDm3 - expectedDm3`; negative when the history exceeds the limit. Omitted when either is unknown.'
+          example: 850
+        basis:
+          type: string
+          enum:
+          - DECLARED_FLAT
+          description: How the figure is estimated. Today only the declared monthly volume carried flat.
     ComputePlacementPlanRequest:
       type: object
       required:
@@ -2709,6 +2823,9 @@ components:
       - advisory_to_receipt_samples
       - advisory_to_receipt_p50_seconds
       - advisory_to_receipt_p95_seconds
+      - assessed_items
+      - low_cover_items
+      - low_cover_share
       properties:
         day:
           type: string
@@ -2748,6 +2865,20 @@ components:
           type: number
           nullable: true
           description: 95th-percentile seconds from that advisory to the receipt; null without a sample.
+        assessed_items:
+          type: integer
+          minimum: 0
+          description: (seller, item) pairs whose latest cover state at the end of the day is assessed (ADR 0021).
+        low_cover_items:
+          type: integer
+          minimum: 0
+          description: Of those, the pairs low on cover.
+        low_cover_share:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 1
+          description: '`low_cover_items / assessed_items`, four decimals; null when `assessed_items` is 0.'
     ReceivedItem:
       type: object
       required:

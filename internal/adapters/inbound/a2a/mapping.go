@@ -77,6 +77,9 @@ type scorecardDTO struct {
 	DiscrepanciesByKind        map[string]int `json:"discrepanciesByKind"`
 	ComplianceViolations       int            `json:"complianceViolations"`
 	ComplianceTier             string         `json:"complianceTier"`
+	AssessedItems              int            `json:"assessedItems"`
+	LowCoverItems              int            `json:"lowCoverItems"`
+	LowCoverShare              *float64       `json:"lowCoverShare,omitempty"`
 }
 
 type planLineDTO struct {
@@ -177,6 +180,7 @@ func toScorecardDTO(v views.SellerScorecard) scorecardDTO {
 		ShipmentsReceived: v.ShipmentsReceived, CartonsReported: v.CartonsReported, CartonsReceived: v.CartonsReceived,
 		ReceiptAccuracyRate: v.ReceiptAccuracyRate, DiscrepancyRatePerShipment: v.DiscrepancyRatePerShipment,
 		DiscrepanciesByKind: kind, ComplianceViolations: v.ComplianceViolations, ComplianceTier: v.ComplianceTier,
+		AssessedItems: v.AssessedItems, LowCoverItems: v.LowCoverItems, LowCoverShare: v.LowCoverShare,
 	}
 }
 

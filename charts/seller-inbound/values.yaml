@@ -120,6 +120,13 @@ config:
   # a node declared for its fast assortment until node-topology publishes it.
   # Empty = not rendered.
   fastAssortmentNodeVolumes: ""
+  # COVER_ENABLED (ADR 0021): "true" starts the daily days-of-supply job
+  # (SellerItemCoverChanged, scorecard cover measure). Empty = not rendered
+  # (binary default: off).
+  coverEnabled: ""
+  # LOW_COVER_DAYS (ADR 0021): the low-cover threshold in days, 1..365. Empty =
+  # not rendered (binary default 28).
+  lowCoverDays: ""
 
   # STABLE consumer group ids, service-prefixed, never the pod name: a
   # rescheduled pod must resume from its committed offsets. All REQUIRED (empty

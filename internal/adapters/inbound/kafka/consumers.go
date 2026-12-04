@@ -122,6 +122,8 @@ type listingAvailabilityData struct {
 	NodeID        string    `json:"nodeId"`
 	AvailableQty  int       `json:"availableQty"`
 	AsOf          time.Time `json:"asOf"`
+	// OwnerRef is the owning seller (optional; omitted for operator stock, ADR 0021).
+	OwnerRef string `json:"ownerRef"`
 }
 
 // permanent marks an error that retrying can never cure (a value the domain
@@ -211,7 +213,7 @@ func CatalogHandlers(svc *usecases.Service) map[string]HandlerFunc {
 			}
 			return permanent(svc.ApplyListingAvailabilityChanged(ctx, e.ID(),
 				requests.ListingAvailabilityChanged{ListingID: d.ListingID, CatalogItemID: d.CatalogItemID,
-					NodeID: d.NodeID, AvailableQty: d.AvailableQty, AsOf: d.AsOf}))
+					NodeID: d.NodeID, AvailableQty: d.AvailableQty, AsOf: d.AsOf, OwnerRef: d.OwnerRef}))
 		},
 	}
 }

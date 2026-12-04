@@ -80,7 +80,7 @@ func postgresAdapters(pool *pgxpool.Pool, issuer *sscc.Issuer) adapters {
 			Shipments: postgres.NewShipmentRepo(pool), Nodes: postgres.NewNodeViewRepo(pool), Scorecard: postgres.NewScorecardFacts(pool), Capacity: postgres.NewCapacityRepo(pool), Packaging: postgres.NewPackagingViewRepo(pool),
 			DemandHeat: postgres.NewDemandHeatRepo(pool), Listings: postgres.NewListingRepo(pool), PlacementPlans: postgres.NewPlacementPlanRepo(pool),
 			Calendar: postgres.NewDemandCalendarRepo(pool), Forecasts: postgres.NewForecastRepo(pool),
-			FastPlans: postgres.NewFastAssortmentPlanRepo(pool), Assortment: postgres.NewAssortmentFactsRepo(pool),
+			FastPlans: postgres.NewFastAssortmentPlanRepo(pool), Assortment: postgres.NewAssortmentFactsRepo(pool), Cover: postgres.NewSellerCoverRepo(pool),
 			Outbox: postgres.NewEventOutbox(ob, outboundkafka.NewEncoder()), Inbox: postgres.NewProcessedEventRepo(pool),
 			Clock: clock.System{}, IDs: ids.UUID{}, SSCC: issuer,
 		},
@@ -91,5 +91,6 @@ func postgresAdapters(pool *pgxpool.Pool, issuer *sscc.Issuer) adapters {
 // default placement basis of ADR 0019.
 func buildService(ad adapters, rt runtimeEnv, logger *slog.Logger) *usecases.Service {
 	return usecases.New(ad.deps, usecases.Config{Logger: logger, PlacementBasisDefault: rt.placementBasis,
-		FastAssortmentEnabled: rt.fastAssortmentEnabled, FastAssortmentVolumes: rt.fastAssortmentVolumes})
+		FastAssortmentEnabled: rt.fastAssortmentEnabled, FastAssortmentVolumes: rt.fastAssortmentVolumes,
+		CoverEnabled: rt.coverEnabled, LowCoverDays: rt.lowCoverDays})
 }

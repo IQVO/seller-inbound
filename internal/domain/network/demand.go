@@ -34,6 +34,10 @@ type DemandLine struct {
 	// released it; empty for a line recorded before ADR 0020 or released
 	// without one. It is the co-occurrence fact of the fast assortment.
 	OrderID string
+	// OwnerRef is the seller whose stock the line takes (order-sourcing's
+	// lines[].ownerRef, ADR 0021); empty when the line is operator-owned or was
+	// recorded before the column existed.
+	OwnerRef string
 }
 
 // DemandRelease is one FulfillmentReleasedToNode event folded into
@@ -54,6 +58,8 @@ type ReleaseLine struct {
 	Quantity      int
 	// OrderID is the order of the line (ADR 0020); empty when unknown.
 	OrderID string
+	// OwnerRef is the seller of the line (ADR 0021); empty when operator-owned.
+	OwnerRef string
 }
 
 // OrderIDOf keeps a consumed order id only when it is a valid id: the order id
@@ -61,6 +67,16 @@ type ReleaseLine struct {
 // dead-letter the release that carries the demand itself.
 func OrderIDOf(raw string) string {
 	if shared.ValidID(raw) {
+		return raw
+	}
+	return ""
+}
+
+// OwnerRefOf keeps a consumed owner only when it is a valid owner reference:
+// like the order id it is a hint, so a value the context cannot hold must never
+// dead-letter the release that carries the demand itself.
+func OwnerRefOf(raw string) string {
+	if shared.ValidOwnerRef(raw) {
 		return raw
 	}
 	return ""
@@ -101,7 +117,7 @@ func (r DemandRelease) LinesOf() []DemandLine {
 	out := make([]DemandLine, 0, len(r.Lines))
 	for _, l := range r.Lines {
 		out = append(out, DemandLine{AssignmentID: r.AssignmentID, GroupNo: r.GroupNo, LineNo: l.LineNo,
-			NodeID: r.NodeID, CatalogItemID: l.CatalogItemID, Quantity: l.Quantity, ReleasedAt: r.ReleasedAt, OrderID: l.OrderID})
+			NodeID: r.NodeID, CatalogItemID: l.CatalogItemID, Quantity: l.Quantity, ReleasedAt: r.ReleasedAt, OrderID: l.OrderID, OwnerRef: l.OwnerRef})
 	}
 	return out
 }

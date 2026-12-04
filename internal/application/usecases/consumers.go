@@ -233,7 +233,7 @@ func (s *Service) ApplyFulfillmentReleased(ctx context.Context, eventID string, 
 			ReleasedAt: in.ReleasedAt, Lines: make([]network.ReleaseLine, len(in.Lines))}
 		for i, l := range in.Lines {
 			release.Lines[i] = network.ReleaseLine{LineNo: l.LineNo, CatalogItemID: l.CatalogItemID, Quantity: l.Quantity,
-				OrderID: network.OrderIDOf(l.OrderID)}
+				OrderID: network.OrderIDOf(l.OrderID), OwnerRef: network.OwnerRefOf(l.OwnerRef)}
 		}
 		if err := release.Validate(); err != nil {
 			return err
@@ -263,6 +263,9 @@ func (s *Service) ApplyListingAvailabilityChanged(ctx context.Context, eventID s
 		if err := row.Validate(); err != nil {
 			return err
 		}
-		return s.d.Listings.SaveAvailability(ctx, row)
+		if err := s.d.Listings.SaveAvailability(ctx, row); err != nil {
+			return err
+		}
+		return s.recordSellerStock(ctx, in)
 	})
 }

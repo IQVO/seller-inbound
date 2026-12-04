@@ -33,6 +33,8 @@ func runContract(t *testing.T, newStore func(t *testing.T) store) {
 	t.Run("a repeated score id is one fact", func(t *testing.T) { contractScoreReplay(t, newStore(t)) })
 	t.Run("placement hits per week", func(t *testing.T) { contractPlacementHits(t, newStore(t)) })
 	t.Run("an invalid score is rejected", func(t *testing.T) { contractForecastRejected(t, newStore(t)) })
+	t.Run("cover state per day", func(t *testing.T) { contractCoverDays(t, newStore(t)) })
+	t.Run("an invalid cover event is rejected", func(t *testing.T) { contractCoverRejected(t, newStore(t)) })
 }
 
 var (

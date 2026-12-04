@@ -3,6 +3,7 @@ package http_test
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"os"
 	"slices"
@@ -12,6 +13,8 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/claudioed/seller-inbound/internal/application/requests"
+	"github.com/claudioed/seller-inbound/internal/application/usecases"
+	"github.com/claudioed/seller-inbound/internal/domain/cover"
 )
 
 func TestScorecardRoute(t *testing.T) {
@@ -22,6 +25,12 @@ func TestScorecardRoute(t *testing.T) {
 	if empty["window"] != "30d" || empty["complianceTier"] != "GOOD" || empty["shipmentsReceived"] != float64(0) ||
 		empty["windowEnd"] != "2026-10-24T12:00:00Z" || empty["windowStart"] != "2026-09-24T12:00:00Z" {
 		t.Fatalf("%v", empty)
+	}
+	if empty["assessedItems"] != float64(0) || empty["lowCoverItems"] != float64(0) {
+		t.Fatalf("the cover counts are always present, 0 when nothing is assessed: %v", empty)
+	}
+	if _, has := empty["lowCoverShare"]; has {
+		t.Fatalf("a zero-denominator share must be omitted: %v", empty)
 	}
 	if _, has := empty["receiptAccuracyRate"]; has {
 		t.Fatalf("a zero-denominator rate must be omitted, not null or NaN: %v", empty)
@@ -58,8 +67,12 @@ func TestScorecardProblems(t *testing.T) {
 // TestScorecardAnswersTheRecordedFacts drives a shipment through the REST API,
 // closes it with a vendor receipt and reads the scorecard back.
 func TestScorecardAnswersTheRecordedFacts(t *testing.T) {
-	a := newAPI(t)
+	a := newAPIWith(t, slog.New(slog.DiscardHandler), usecases.Config{CoverEnabled: true})
 	a.seller()
+	if err := a.store.Cover().SaveState(context.Background(), cover.State{SellerID: "S-1", CatalogItemID: "item-1", Low: true,
+		CoverBackDays: 5, CoverFwdDays: 4, ForwardBasis: cover.BasisTrailing, AssessedAt: t0}); err != nil {
+		t.Fatal(err)
+	}
 	plan := a.confirmedPlan("CASE_PACKED", gtinCase, 12)
 	id := a.mustCode(http.MethodPost, "/inbound-plans/"+plan+"/shipments", "", 201)["shipmentId"].(string)
 	carton := a.mustCode(http.MethodPost, "/inbound-shipments/"+id+"/cartons", cartonBody("", 12, ""), 201)["carton"].(map[string]any)["sscc"].(string)
@@ -81,7 +94,16 @@ func TestScorecardAnswersTheRecordedFacts(t *testing.T) {
 	if s := a.mustCode(http.MethodPost, "/sellers/S-1/reinstatements", "", 200); s["state"] != "ACTIVE" {
 		t.Fatalf("%v", s)
 	}
+	checkCoverMeasure(t, got)
 	checkAgainstContract(t, got)
+}
+
+// checkCoverMeasure: the one assessed, low item of the fixture (ADR 0021).
+func checkCoverMeasure(t *testing.T, got map[string]any) {
+	t.Helper()
+	if got["assessedItems"] != float64(1) || got["lowCoverItems"] != float64(1) || got["lowCoverShare"] != float64(1) {
+		t.Fatalf("cover measure = %v", got)
+	}
 }
 
 func keysOf(m map[string]any) []string {

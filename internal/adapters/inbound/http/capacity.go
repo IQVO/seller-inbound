@@ -24,6 +24,8 @@ type capacityAllocationsResponse struct {
 	SellerID string                       `json:"sellerId"`
 	Month    string                       `json:"month"`
 	Items    []capacityAllocationResponse `json:"items"`
+	// Outlook is present only for ?outlook=true (ADR 0021).
+	Outlook *capacityOutlookResponse `json:"outlook,omitempty"`
 }
 
 func capacityAllocationsOut(v views.CapacityAllocations) capacityAllocationsResponse {
@@ -35,6 +37,19 @@ func capacityAllocationsOut(v views.CapacityAllocations) capacityAllocationsResp
 }
 
 func (s *Server) handleCapacityAllocations(w http.ResponseWriter, r *http.Request) {
-	v, err := s.Service.GetSellerCapacityAllocations(r.Context(), chi.URLParam(r, "sellerId"), r.URL.Query().Get("month"))
-	respond(w, r, capacityAllocationsOut(v), err)
+	withOutlook, err := parseOutlook(r.URL.Query().Get("outlook"))
+	if err != nil {
+		respond(w, r, capacityAllocationsResponse{}, err)
+		return
+	}
+	sellerID := chi.URLParam(r, "sellerId")
+	v, err := s.Service.GetSellerCapacityAllocations(r.Context(), sellerID, r.URL.Query().Get("month"))
+	out := capacityAllocationsOut(v)
+	if err == nil && withOutlook {
+		var o views.CapacityOutlook
+		if o, err = s.Service.GetSellerCapacityOutlook(r.Context(), sellerID); err == nil {
+			out.Outlook = outlookOut(o)
+		}
+	}
+	respond(w, r, out, err)
 }

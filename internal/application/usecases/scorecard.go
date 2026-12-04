@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/claudioed/seller-inbound/internal/application/views"
+	"github.com/claudioed/seller-inbound/internal/domain/cover"
 	"github.com/claudioed/seller-inbound/internal/domain/scorecard"
 	"github.com/claudioed/seller-inbound/internal/domain/seller"
 )
@@ -28,11 +29,16 @@ func (s *Service) GetSellerScorecard(ctx context.Context, sellerID, window strin
 		return views.SellerScorecard{}, err
 	}
 	c := scorecard.Compute(w, now, counts)
+	assessed, low, err := s.coverCounts(ctx, sellerID)
+	if err != nil {
+		return views.SellerScorecard{}, err
+	}
 	return views.SellerScorecard{
 		SellerID: sellerID, Window: string(c.Window), WindowStart: c.Since, WindowEnd: c.Until,
 		ShipmentsReceived: c.ShipmentsReceived, CartonsReported: c.CartonsReported, CartonsReceived: c.CartonsReceived,
 		ReceiptAccuracyRate: c.ReceiptAccuracyRate, DiscrepancyRatePerShipment: c.DiscrepancyRatePerShipment,
 		DiscrepanciesByKind: c.DiscrepanciesByKind, ComplianceViolations: c.ComplianceViolations,
 		ComplianceTier: string(c.Tier),
+		AssessedItems:  assessed, LowCoverItems: low, LowCoverShare: cover.Share(assessed, low),
 	}, nil
 }
