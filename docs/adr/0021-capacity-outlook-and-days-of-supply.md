@@ -97,6 +97,7 @@ OLTP migration `0008_seller_cover`: `demand_heat_lines.owner_ref TEXT NOT NULL D
   says "estimate", not "plan".
 - `owner_ref` is empty on lines recorded before this migration: they give no seller demand. Cover starts counting from the
   first owner-scoped release after the deploy.
+- The MCP and A2A agents read the STORED cover state (they wire the read-only cover repository and carry no switch of their own): the api's `COVER_ENABLED` gates the job and the REST read, so after a switch is turned off again the agents keep showing the last assessment until the table is emptied. The three scorecard fields reach both DTOs and the MCP registry golden.
 - The projector and the report need the analytics database migration `0003`.
 - Pins that go stale: the asyncapi description of the analytics channel (types and projector list); warehouse-docs and
   ecosystem copies of the specs; the MCP and A2A scorecard DTOs gain the three fields (done here).
