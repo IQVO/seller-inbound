@@ -129,3 +129,32 @@ func TestNodeViewListsOnlyActiveCrossDocks(t *testing.T) {
 		t.Fatalf("cross-docks = %+v %v", got, err)
 	}
 }
+
+// TestNodeViewKeepsSubtypeAndExcludesReserve backs ADR 0024: the subtype
+// column round-trips, and neither vendor nor region listings return a RESERVE node.
+func TestNodeViewKeepsSubtypeAndExcludesReserve(t *testing.T) {
+	ctx := context.Background()
+	repo := postgres.NewNodeViewRepo(pgtest.NewPool(t))
+	for _, n := range []network.Node{
+		{ID: "fc-a", Type: network.TypeFulfillmentCenter, Subtype: "SORTABLE", Status: network.NodeActive, Operator: network.OperatorVendor, RegionID: "reg-1"},
+		{ID: "fc-r", Type: network.TypeFulfillmentCenter, Subtype: network.SubtypeReserve, Status: network.NodeActive, Operator: network.OperatorVendor, RegionID: "reg-1"},
+		{ID: "fc-n", Type: network.TypeFulfillmentCenter, Status: network.NodeActive, Operator: network.OperatorVendor, RegionID: "reg-1"},
+	} {
+		if err := repo.Save(ctx, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := repo.Get(ctx, "fc-r")
+	if err != nil || got.Subtype != network.SubtypeReserve {
+		t.Fatalf("fc-r = %+v %v", got, err)
+	}
+	for name, list := range map[string]func() ([]network.Node, error){
+		"vendor": func() ([]network.Node, error) { return repo.VendorFulfillmentCenters(ctx) },
+		"region": func() ([]network.Node, error) { return repo.RegionFulfillmentCenters(ctx, "reg-1") },
+	} {
+		nodes, err := list()
+		if err != nil || len(nodes) != 2 || nodes[0].ID != "fc-a" || nodes[1].ID != "fc-n" {
+			t.Fatalf("%s FCs = %+v %v, want fc-a and fc-n", name, nodes, err)
+		}
+	}
+}

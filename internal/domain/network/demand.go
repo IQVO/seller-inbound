@@ -166,10 +166,16 @@ func (n NodeAvailability) Validate() error {
 	return nil
 }
 
+// SubtypeReserve is the node-topology FULFILLMENT_CENTER subtype of a reserve
+// building (node-topology ADR 0022): it holds stock behind the forward nodes
+// and is never a placement target (ADR 0024).
+const SubtypeReserve = "RESERVE"
+
 // IsPlacementCandidate reports whether the node is a placement target of the
-// advisory: an ACTIVE, vendor-operated fulfillment center (ADR 0012). Seller
-// stock sits at vendor nodes; network-operated buildings and non-FC types are
-// not where a seller's forward inbound belongs.
+// advisory: an ACTIVE, vendor-operated fulfillment center that is not a
+// RESERVE one (ADR 0012, ADR 0024). Seller stock sits at vendor nodes;
+// network-operated buildings, non-FC types and reserve buildings are not where
+// a seller's forward inbound belongs. An empty or unknown subtype is a candidate.
 func (n Node) IsPlacementCandidate() bool {
-	return n.Type == TypeFulfillmentCenter && n.Status == NodeActive && n.Operator == OperatorVendor
+	return n.Type == TypeFulfillmentCenter && n.Status == NodeActive && n.Operator == OperatorVendor && n.Subtype != SubtypeReserve
 }

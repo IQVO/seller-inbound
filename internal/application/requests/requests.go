@@ -80,6 +80,8 @@ type NodeInbound struct {
 type NodeRegistered struct {
 	NodeID   string
 	NodeType string
+	// Subtype is node-topology's optional subtype (ADR 0024); "" when absent.
+	Subtype  string
 	Operator string
 	RegionID string
 }

@@ -158,7 +158,7 @@ func (r *NodeViewRepository) RegionFulfillmentCenters(ctx context.Context, regio
 	defer r.s.enter(ctx)()
 	var out []network.Node
 	for _, n := range r.s.nodes {
-		if n.Type == network.TypeFulfillmentCenter && n.Status == network.NodeActive && n.RegionID == regionID {
+		if n.Type == network.TypeFulfillmentCenter && n.Status == network.NodeActive && n.RegionID == regionID && n.Subtype != network.SubtypeReserve {
 			out = append(out, n)
 		}
 	}

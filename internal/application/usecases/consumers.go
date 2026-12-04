@@ -57,7 +57,7 @@ func (s *Service) foldNode(ctx context.Context, eventID, eventType, nodeID strin
 // advisory resolves demand by (ADR 0012).
 func (s *Service) ApplyNodeRegistered(ctx context.Context, eventID string, in requests.NodeRegistered) error {
 	return s.foldNode(ctx, eventID, evNodeRegistered, in.NodeID, func(n network.Node) (network.Node, error) {
-		return n.Registered(in.NodeID, in.NodeType, in.Operator, in.RegionID)
+		return n.RegisteredAs(in.NodeID, in.NodeType, in.Subtype, in.Operator, in.RegionID)
 	})
 }
 
