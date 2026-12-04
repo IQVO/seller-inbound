@@ -84,7 +84,7 @@ var a2aReadMethods = []string{"GetInboundPlan", "GetInboundShipment", "GetSeller
 var a2aAllowedSelectors = map[string][]string{
 	"ports":    {"ErrNotFound"},
 	"usecases": {"New", "Deps", "Config"},
-	"postgres": {"RunMigrations", "NewPool", "NewSellerRepo", "NewPlanRepo", "NewShipmentRepo", "NewScorecardFacts"},
+	"postgres": {"RunMigrations", "NewPool", "NewSellerRepo", "NewPlanRepo", "NewShipmentRepo", "NewScorecardFacts", "NewSellerCoverRepo"},
 }
 
 // a2aForbiddenImports are import-path fragments no A2A source may use, and why.
