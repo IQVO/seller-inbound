@@ -25,6 +25,7 @@ Every Kafka message of the retail network is a CloudEvents 1.0 event in structur
 | `InboundPlanConfirmed` | `inboundplan` | `planId` | `retailnetwork.seller-inbound.analytics` |
 | `InboundDiscrepancyRecorded` | `inboundshipment` | `shipmentId` | `retailnetwork.seller-inbound.analytics` |
 | `SellerComplianceViolationRecorded` | `seller` | `sellerId` | `retailnetwork.seller-inbound.analytics` |
+| `DemandForecastScored` (ADR 0019) | `demandforecast` | `scoreId` | `retailnetwork.seller-inbound.analytics` |
 
 ```text
 type: com.retailnetwork.partner.seller-inbound.seller.SellerOnboarded stream: analytics
@@ -37,6 +38,7 @@ type: com.retailnetwork.partner.seller-inbound.inboundshipment.InboundShipmentRe
 type: com.retailnetwork.partner.seller-inbound.placementplan.PlacementPlanSuggested stream: events
 type: com.retailnetwork.partner.seller-inbound.inboundshipment.InboundDiscrepancyRecorded stream: analytics
 type: com.retailnetwork.partner.seller-inbound.seller.SellerComplianceViolationRecorded stream: analytics
+type: com.retailnetwork.partner.seller-inbound.demandforecast.DemandForecastScored stream: analytics
 ```
 
 Delivery is a transactional outbox: the aggregate row, the idempotency row and the encoded events commit in ONE Postgres transaction and an always-on relay drains `outbox_events` to Kafka, at-least-once, in id order, with an attempt cap (`OUTBOX_MAX_ATTEMPTS`) after which a poison row is excluded and left for inspection.

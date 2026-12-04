@@ -21,8 +21,9 @@ type worker struct {
 	done chan struct{}
 }
 
-// startBackground starts the four consumers and the retention loop. They are
-// always on; the readers dial lazily inside Run, so a broker outage never
+// startBackground starts the four consumers and the retention loop, and the
+// forecast loop when FORECAST_ENABLED is set (ADR 0019). The
+// consumers and the retention loop are always on; the readers dial lazily inside Run, so a broker outage never
 // blocks boot.
 func startBackground(ad adapters, rt runtimeEnv, svc *usecases.Service, logger *slog.Logger) ([]*worker, func()) {
 	ctx, stop := context.WithCancel(context.Background())
@@ -56,11 +57,33 @@ func startBackground(ad adapters, rt runtimeEnv, svc *usecases.Service, logger *
 			return postgres.PurgeIdempotencyKeys(ctx, ad.pool, time.Now().Add(-inboundhttp.IdempotencyTTL))
 		})
 	}()
+	if rt.forecastEnabled {
+		forecastLoop := &worker{name: "demand forecast", done: make(chan struct{})}
+		workers = append(workers, forecastLoop)
+		go func() {
+			defer close(forecastLoop.done)
+			runLoop(ctx, logger, forecastLoop.name, forecastTick, forecastPass(svc))
+		}()
+	}
 	return workers, func() {
 		stop()
 		for _, closeFn := range closers {
 			_ = closeFn()
 		}
+	}
+}
+
+// forecastTick is how often the forecast job wakes up. The pass itself runs at
+// most once per UTC day (ADR 0019), so a short tick only bounds the delay after
+// a restart or a failed pass.
+const forecastTick = time.Hour
+
+// forecastPass adapts one forecast pass to a loop body: the count it reports
+// is the rows written plus the scores recorded.
+func forecastPass(svc *usecases.Service) func(context.Context) (int, error) {
+	return func(ctx context.Context) (int, error) {
+		out, err := svc.RefreshForecast(ctx)
+		return out.Rows + out.Scores, err
 	}
 }
 

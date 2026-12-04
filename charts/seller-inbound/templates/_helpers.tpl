@@ -106,6 +106,12 @@ SHUTDOWN_DRAIN_DELAY: {{ . | quote }}
 {{- with .Values.config.ssccExtensionDigit }}
 SSCC_EXTENSION_DIGIT: {{ . | quote }}
 {{- end }}
+{{- with .Values.config.forecastEnabled }}
+FORECAST_ENABLED: {{ . | quote }}
+{{- end }}
+{{- with .Values.config.placementBasisDefault }}
+PLACEMENT_BASIS_DEFAULT: {{ . | quote }}
+{{- end }}
 {{- end -}}
 
 {{/*

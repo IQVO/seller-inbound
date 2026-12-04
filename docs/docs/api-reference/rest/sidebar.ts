@@ -162,6 +162,40 @@ const sidebar: SidebarsConfig = {
     },
     {
       type: "category",
+      label: "Demand Forecast",
+      link: {
+        type: "doc",
+        id: "api-reference/rest/demand-forecast",
+      },
+      items: [
+        {
+          type: "doc",
+          id: "api-reference/rest/create-demand-calendar-entry",
+          label: "Declare a demand calendar entry (CreateDemandCalendarEntry)",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/list-demand-calendar-entries",
+          label: "List the demand calendar entries",
+          className: "api-method get",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/retire-demand-calendar-entry",
+          label: "Retire a demand calendar entry (RetireDemandCalendarEntry)",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/list-demand-forecasts",
+          label: "Read the forward demand forecast of one item",
+          className: "api-method get",
+        },
+      ],
+    },
+    {
+      type: "category",
       label: "Reports",
       link: {
         type: "doc",
@@ -172,6 +206,12 @@ const sidebar: SidebarsConfig = {
           type: "doc",
           id: "api-reference/rest/get-seller-inbound-performance-report",
           label: "Seller-inbound performance, per UTC day (GetSellerInboundPerformanceReport)",
+          className: "api-method get",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/get-forecast-accuracy-report",
+          label: "Forecast error and placement hit rate, per UTC week (GetForecastAccuracyReport)",
           className: "api-method get",
         },
         {

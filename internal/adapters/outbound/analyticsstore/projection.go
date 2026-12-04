@@ -41,8 +41,17 @@ const (
 	VALUES ($1, $2, $3, $4, $5)`
 
 	insertReceiptSQL = `
-	INSERT INTO shipment_receipts (event_id, shipment_id, seller_id, received_at)
-	VALUES ($1, $2, $3, $4)`
+	INSERT INTO shipment_receipts (event_id, shipment_id, seller_id, received_at, node_id)
+	VALUES ($1, $2, $3, $4, $5)`
+
+	insertAdvisoryNodeSQL = `
+	INSERT INTO placement_advisory_nodes (event_id, plan_id, node_id, region_id, suggested_units)
+	VALUES ($1, $2, $3, $4, $5)`
+
+	insertScoreSQL = `
+	INSERT INTO forecast_scores (score_id, event_id, method, region_id, week_start, forecast_units, actual_units, abs_error_units, item_count, scored_at)
+	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+	ON CONFLICT (score_id) DO NOTHING`
 
 	insertLineSQL = `
 	INSERT INTO received_stock_lines (event_id, gtin, catalog_item_id, qty_eaches, seller_id, received_at)
@@ -85,18 +94,34 @@ func project(ctx context.Context, tx pgx.Tx, e report.Event) error {
 		_, err := tx.Exec(ctx, insertPlanSQL, e.EventID, e.SubjectID, e.SellerID, e.OccurredAt)
 		return err
 	case report.KindPlacementPlanSuggested:
-		_, err := tx.Exec(ctx, insertAdvisorySQL, e.EventID, e.SubjectID, e.SellerID, e.CatalogItemID, e.OccurredAt)
-		return err
+		return projectAdvisory(ctx, tx, e)
 	case report.KindInboundShipmentReceived:
 		return projectReceipt(ctx, tx, e)
+	case report.KindDemandForecastScored:
+		_, err := tx.Exec(ctx, insertScoreSQL, e.ScoreID(), e.EventID, e.Method, e.RegionID, e.WeekStart.UTC(),
+			e.ForecastUnits, e.ActualUnits, e.AbsErrorUnits, e.ItemCount, e.OccurredAt)
+		return err
 	default:
 		return fmt.Errorf("%w %q", errUnknownKind, e.Kind)
 	}
 }
 
+// projectAdvisory writes the advisory and one row per node it named.
+func projectAdvisory(ctx context.Context, tx pgx.Tx, e report.Event) error {
+	if _, err := tx.Exec(ctx, insertAdvisorySQL, e.EventID, e.SubjectID, e.SellerID, e.CatalogItemID, e.OccurredAt); err != nil {
+		return err
+	}
+	for _, n := range e.Nodes {
+		if _, err := tx.Exec(ctx, insertAdvisoryNodeSQL, e.EventID, e.SubjectID, n.NodeID, n.RegionID, n.SuggestedUnits); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // projectReceipt writes the receipt and one row per received item.
 func projectReceipt(ctx context.Context, tx pgx.Tx, e report.Event) error {
-	if _, err := tx.Exec(ctx, insertReceiptSQL, e.EventID, e.SubjectID, e.SellerID, e.OccurredAt); err != nil {
+	if _, err := tx.Exec(ctx, insertReceiptSQL, e.EventID, e.SubjectID, e.SellerID, e.OccurredAt, e.NodeID); err != nil {
 		return err
 	}
 	for _, l := range e.Lines {

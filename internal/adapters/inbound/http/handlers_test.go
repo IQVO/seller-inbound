@@ -44,6 +44,7 @@ func newAPILogged(t *testing.T, logger *slog.Logger) *api {
 	svc := usecases.New(usecases.Deps{
 		UoW: s.UnitOfWork(), Sellers: s.Sellers(), Plans: s.Plans(), Shipments: s.Shipments(), Nodes: s.Nodes(), Scorecard: s.Scorecard(), Capacity: s.Capacity(), Packaging: s.Packaging(),
 		Outbox: s.Outbox(), Inbox: s.Inbox(), Clock: memory.NewClock(t0), IDs: &memory.SequentialIDs{}, SSCC: &memory.SsccIssuer{},
+		Calendar: s.Calendar(), Forecasts: s.Forecasts(), DemandHeat: s.DemandHeat(), Listings: s.Listings(), PlacementPlans: s.PlacementPlans(),
 	}, usecases.Config{})
 	ctx := context.Background()
 	for _, err := range []error{

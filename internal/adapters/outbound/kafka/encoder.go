@@ -8,6 +8,7 @@ import (
 
 	"github.com/claudioed/seller-inbound/internal/adapters/kafka/cloudevents"
 	"github.com/claudioed/seller-inbound/internal/application/outbox"
+	"github.com/claudioed/seller-inbound/internal/domain/forecast"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundplan"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundshipment"
 	"github.com/claudioed/seller-inbound/internal/domain/placementplan"
@@ -271,6 +272,8 @@ func payloadFor(ev shared.Event) (any, error) {
 		return planPayload(e), nil
 	case placementplan.PlacementPlanSuggested:
 		return placementPayload(e), nil
+	case forecast.DemandForecastScored:
+		return forecastPayload(e), nil
 	default:
 		return shipmentPayload(ev)
 	}

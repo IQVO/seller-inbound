@@ -20,6 +20,7 @@ type MemoryStore struct {
 	plans      []memPlan
 	advisories []memAdvisory
 	receipts   []memReceipt
+	scores     map[string]memScore
 	// Fail, when set, is returned by the next Apply (and cleared), to drive
 	// the consumer's transient and rejection paths.
 	Fail error
@@ -30,17 +31,25 @@ type memPlan struct{ at time.Time }
 type memAdvisory struct {
 	seller, item string
 	at           time.Time
+	nodes        map[string]bool
 }
 
 type memReceipt struct {
 	seller string
+	node   string
 	at     time.Time
 	lines  []report.ReceivedLine
 }
 
+// memScore is one forecast_scores row, keyed by its score id.
+type memScore struct {
+	method string
+	row    report.WeekRegionScore
+}
+
 // NewMemoryStore returns an empty twin.
 func NewMemoryStore() *MemoryStore {
-	return &MemoryStore{processed: map[string]time.Time{}}
+	return &MemoryStore{processed: map[string]time.Time{}, scores: map[string]memScore{}}
 }
 
 var (
@@ -75,9 +84,15 @@ func (m *MemoryStore) Apply(_ context.Context, e report.Event) (bool, error) {
 	case report.KindInboundPlanConfirmed:
 		m.plans = append(m.plans, memPlan{at: at})
 	case report.KindPlacementPlanSuggested:
-		m.advisories = append(m.advisories, memAdvisory{seller: e.SellerID, item: e.CatalogItemID, at: at})
-	default: // Validate admitted only the three kinds: this is the receipt
-		m.receipts = append(m.receipts, memReceipt{seller: e.SellerID, at: at, lines: append([]report.ReceivedLine(nil), e.Lines...)})
+		nodes := map[string]bool{}
+		for _, n := range e.Nodes {
+			nodes[n.NodeID] = true
+		}
+		m.advisories = append(m.advisories, memAdvisory{seller: e.SellerID, item: e.CatalogItemID, at: at, nodes: nodes})
+	case report.KindDemandForecastScored:
+		m.applyScore(e)
+	default: // Validate admitted only the four kinds: this is the receipt
+		m.receipts = append(m.receipts, memReceipt{seller: e.SellerID, node: e.NodeID, at: at, lines: append([]report.ReceivedLine(nil), e.Lines...)})
 	}
 	return true, nil
 }

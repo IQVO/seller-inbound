@@ -31,7 +31,7 @@ func (e Event) Validate() error {
 		required{"id", e.EventID != ""},
 		required{"time", !e.At.IsZero()},
 		required{"the aggregate id", e.SubjectID != ""},
-		required{"sellerId", e.SellerID != ""},
+		required{"sellerId", e.SellerID != "" || e.Kind == KindDemandForecastScored},
 		required{"the business instant", !e.OccurredAt.IsZero()},
 	)
 	if missing == "" {
@@ -53,6 +53,8 @@ func (e Event) kindMissing() string {
 		return firstMissing(required{"catalogItemId", e.CatalogItemID != ""})
 	case KindInboundShipmentReceived:
 		return e.linesMissing()
+	case KindDemandForecastScored:
+		return e.scoreMissing()
 	default:
 		return "a known kind"
 	}

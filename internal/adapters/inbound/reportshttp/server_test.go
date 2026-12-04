@@ -22,6 +22,8 @@ type fakeReader struct {
 	counts    []report.DayCounts
 	items     []report.DayItem
 	latencies []report.DayLatency
+	scores    []report.WeekRegionScore
+	placement []report.WeekPlacement
 	last      *time.Time
 	err       error
 	failOn    string // "", "counts", "items" or "latency": which call fails (all when err is set and failOn is empty)
@@ -46,6 +48,15 @@ func (f *fakeReader) ReceivedItems(context.Context, report.Range) ([]report.DayI
 
 func (f *fakeReader) AdvisoryToReceipt(context.Context, report.Range) ([]report.DayLatency, error) {
 	return f.latencies, f.fail("latency")
+}
+
+func (f *fakeReader) ForecastScores(_ context.Context, r report.Range) ([]report.WeekRegionScore, error) {
+	f.asked = r
+	return f.scores, f.fail("scores")
+}
+
+func (f *fakeReader) PlacementWeeks(context.Context, report.Range) ([]report.WeekPlacement, error) {
+	return f.placement, f.fail("placement")
 }
 
 func (f *fakeReader) LastEventAt(context.Context) (*time.Time, error) { return f.last, f.err }

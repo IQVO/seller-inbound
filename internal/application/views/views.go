@@ -190,3 +190,38 @@ type CapacityAllocations struct {
 	Month    string
 	Items    []CapacityAllocation
 }
+
+// CalendarEntry is one entry of the demand calendar (ADR 0019).
+type CalendarEntry struct {
+	EntryID   string
+	Kind      string
+	RegionID  string
+	StartDate time.Time
+	EndDate   time.Time
+	LiftBps   int
+	State     string
+	Revision  int64
+	CreatedAt time.Time
+	RetiredAt time.Time
+}
+
+// ForecastRow is one row of the forward demand forecast (ADR 0019).
+type ForecastRow struct {
+	Method           string
+	CatalogItemID    string
+	RegionID         string
+	WeekStart        time.Time
+	ForecastUnits    int
+	CalendarRevision int64
+	ComputedAt       time.Time
+}
+
+// ForecastRefresh is what one pass of the forecast job did.
+type ForecastRefresh struct {
+	// Skipped is true when a pass already ran this UTC day.
+	Skipped bool
+	// Rows is how many forecast rows the pass wrote; Scores how many weekly
+	// scores (and DemandForecastScored events) it recorded.
+	Rows   int
+	Scores int
+}

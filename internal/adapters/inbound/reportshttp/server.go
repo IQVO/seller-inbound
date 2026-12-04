@@ -77,6 +77,7 @@ func NewRouter(s *Server, logger *slog.Logger, serviceName string) http.Handler 
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, statusBody{Status: "ok"}) })
 	r.Get("/readyz", s.handleReadyz)
 	r.Get("/reports/seller-inbound-performance", s.handleSellerInboundPerformance)
+	r.Get("/reports/forecast-accuracy", s.handleForecastAccuracy)
 	r.Get("/reports/freshness", s.handleFreshness)
 	return r
 }

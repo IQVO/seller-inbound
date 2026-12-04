@@ -17,6 +17,7 @@ type placementPlanBody struct {
 	SellerID      string `json:"sellerId"`
 	CatalogItemID string `json:"catalogItemId"`
 	CoverDays     *int   `json:"coverDays,omitempty"`
+	Basis         string `json:"basis,omitempty"`
 }
 
 type placementSuggestionOut struct {
@@ -72,7 +73,7 @@ func (s *Server) handleComputePlacementPlan(w http.ResponseWriter, r *http.Reque
 		writeError(w, r, err)
 		return
 	}
-	req := requests.ComputePlacementPlan{SellerID: in.SellerID, CatalogItemID: in.CatalogItemID}
+	req := requests.ComputePlacementPlan{SellerID: in.SellerID, CatalogItemID: in.CatalogItemID, Basis: in.Basis}
 	if in.CoverDays != nil {
 		req.CoverDays = *in.CoverDays
 	}

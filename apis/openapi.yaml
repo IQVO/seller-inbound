@@ -50,6 +50,8 @@ tags:
   description: Cartons with SSCCs, label data and the ship command.
 - name: Placement
   description: Roadmap feature F6 (ADR 0012). Where forward stock belongs.
+- name: Demand Forecast
+  description: Roadmap feature F28 (ADR 0019). The declared demand calendar and the forward regional demand forecast, off by default (FORECAST_ENABLED).
 - name: Reports
   description: Read-only analytics reports (ADR 0017), served by the separate `si-reports` process over the analytics projection of this context's own events. Off by default in the chart.
 paths:
@@ -751,6 +753,10 @@ paths:
         plan for the same (sellerId, catalogItemId) supersedes the previous
         one. Publishes PlacementPlanSuggested (analytics-only consumer in v1). A
         coverDays outside 1 to 90 is rejected with 400 invalid-cover-days.
+        ADR 0019: the optional `basis` picks the formula, `demand-heat-v1` (default) or
+        `demand-forecast-v1` (the same formula over the forecast of the cover horizon;
+        an item with no forecast row falls back to `demand-heat-v1`, and the plan
+        records the basis it really used). An unknown basis is `validation-failed`.
       parameters:
       - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -881,6 +887,170 @@ paths:
           $ref: '#/components/responses/ValidationProblem'
         '500':
           $ref: '#/components/responses/InternalError'
+  /demand-calendar-entries:
+    post:
+      tags:
+      - Demand Forecast
+      operationId: createDemandCalendarEntry
+      summary: Declare a demand calendar entry (CreateDemandCalendarEntry)
+      description: >-
+        ADR 0019: the planner declares a holiday, a deal event or something else
+        that lifts (or dips) the demand of one region, or of every region when
+        `regionId` is omitted, over `startDate`..`endDate` (UTC dates, at most
+        31 days). `liftBps` is the lift in basis points (10000 = no effect, 30000
+        = three times). The forecast method `seasonal-calendar-v1` leaves the
+        weeks of an entry with a real lift out of the base and multiplies the
+        forecast of the weeks it touches. Raises no event.
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDemandCalendarEntryRequest'
+            example:
+              kind: DEAL_EVENT
+              regionId: reg-east
+              startDate: '2026-11-27'
+              endDate: '2026-11-30'
+              liftBps: 30000
+      responses:
+        '201':
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          description: The ACTIVE entry (or replayed for a known Idempotency-Key, when the first answer was stored).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemandCalendarEntry'
+        '400':
+          $ref: '#/components/responses/IdempotencyKeyProblem'
+        '409':
+          $ref: '#/components/responses/IdempotencyKeyProblem'
+        '422':
+          $ref: '#/components/responses/ValidationProblem'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags:
+      - Demand Forecast
+      operationId: listDemandCalendarEntries
+      summary: List the demand calendar entries
+      x-pagination-exempt: view
+      description: >-
+        Every entry, ordered by start date then id; `regionId` keeps the entries
+        of that region and the ones that apply to every region; `state` keeps
+        ACTIVE or RETIRED ones. The calendar is a short, planner-maintained list.
+      parameters:
+      - name: regionId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: state
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - ACTIVE
+          - RETIRED
+      responses:
+        '200':
+          description: The entries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemandCalendarEntryList'
+        '422':
+          $ref: '#/components/responses/ValidationProblem'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /demand-calendar-entries/{entryId}/retirements:
+    post:
+      tags:
+      - Demand Forecast
+      operationId: retireDemandCalendarEntry
+      summary: Retire a demand calendar entry (RetireDemandCalendarEntry)
+      description: >-
+        An entry is retired, never deleted: the forecast stops reading it at its
+        next refresh. Refused with illegal-transition when already RETIRED.
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - name: entryId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          description: The RETIRED entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemandCalendarEntry'
+        '400':
+          $ref: '#/components/responses/IdempotencyKeyProblem'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/IdempotencyKeyProblem'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /demand-forecasts:
+    get:
+      tags:
+      - Demand Forecast
+      operationId: listDemandForecasts
+      summary: Read the forward demand forecast of one item
+      x-pagination-exempt: view
+      description: >-
+        ADR 0019: the stored rows of method `seasonal-calendar-v1` for one item,
+        one per (region, ISO week) whose Monday is in `[from, to)` (`from` is
+        aligned back to its Monday; defaults: the current week to 13 weeks
+        later; at most 26 weeks per query, so the answer is bounded by 26 weeks
+        times the regions). A row exists only with at least 4 usable weeks of
+        history; no row is a fact. A row is frozen once its week starts. The
+        route answers an empty list while `FORECAST_ENABLED` is off.
+      parameters:
+      - name: catalogItemId
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: regionId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: The forecast rows, ordered by region then week.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemandForecastList'
+        '422':
+          $ref: '#/components/responses/ValidationProblem'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /inbound-shipments/{shipmentId}:
     get:
       tags:
@@ -973,6 +1143,50 @@ paths:
                   advisory_to_receipt_samples: 2
                   advisory_to_receipt_p50_seconds: 9000
                   advisory_to_receipt_p95_seconds: 13860
+        '400':
+          $ref: '#/components/responses/InvalidReportRange'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /reports/forecast-accuracy:
+    servers:
+    - url: http://localhost:8092
+    get:
+      tags:
+      - Reports
+      operationId: getForecastAccuracyReport
+      summary: Forecast error and placement hit rate, per UTC week (GetForecastAccuracyReport)
+      x-pagination-exempt: report
+      description: |
+        ADR 0019, folded from this context's OWN events only. `from` and `to` are UTC dates, both inclusive, with the same range rules as `/reports/seller-inbound-performance`; a `forecast` row is a scored ISO week (Monday, UTC) whose Monday falls in the range, and a `placement` row is the UTC week of the advisories CREATED in the range.
+
+        - `forecast`: per week and region, from `DemandForecastScored`: `forecast_units` (the forecast made ONE week before, the lead of the method), `actual_units`, `wape` = sum of the absolute item errors over `actual_units` (`null` when `actual_units` is 0) and `items` compared.
+        - `placement`: per week, from `PlacementPlanSuggested` and `InboundShipmentReceived`: `placement_advisories_with_suggestions` (advisories created in the week that named at least one node), `placement_hits` (of them, those followed within 28 days by a receipt of the same seller with a received line of the same item at a node the advisory named) and `placement_hit_rate` (`null` when there is no advisory).
+      parameters:
+      - $ref: '#/components/parameters/ReportFrom'
+      - $ref: '#/components/parameters/ReportTo'
+      responses:
+        '200':
+          description: The report for the range; both lists are empty when no fact falls in it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForecastAccuracyReport'
+              example:
+                from: '2026-12-01'
+                to: '2026-12-31'
+                method: seasonal-calendar-v1
+                forecast:
+                - week_start: '2026-12-14'
+                  region_id: reg-east
+                  forecast_units: 140
+                  actual_units: 152
+                  wape: 0.118
+                  items: 12
+                placement:
+                - week_start: '2026-12-14'
+                  placement_advisories_with_suggestions: 4
+                  placement_hits: 3
+                  placement_hit_rate: 0.75
         '400':
           $ref: '#/components/responses/InvalidReportRange'
         '500':
@@ -1454,6 +1668,216 @@ components:
           maximum: 90
           default: 14
           description: Days of forward demand the suggestions should cover.
+        basis:
+          type: string
+          enum:
+          - demand-heat-v1
+          - demand-forecast-v1
+          description: The formula (ADR 0019). Omitted = the service default (`PLACEMENT_BASIS_DEFAULT`, else `demand-heat-v1`).
+    CreateDemandCalendarEntryRequest:
+      type: object
+      required:
+      - kind
+      - startDate
+      - endDate
+      - liftBps
+      properties:
+        kind:
+          type: string
+          enum:
+          - HOLIDAY
+          - DEAL_EVENT
+          - OTHER
+        regionId:
+          type: string
+          description: The region the entry applies to; omitted = every region.
+        startDate:
+          type: string
+          format: date
+          description: First UTC date, inclusive.
+        endDate:
+          type: string
+          format: date
+          description: Last UTC date, inclusive; at most 31 days from `startDate`.
+        liftBps:
+          type: integer
+          minimum: 1
+          maximum: 100000
+          description: Lift in basis points; 10000 = no effect, 30000 = three times.
+    DemandCalendarEntry:
+      type: object
+      required:
+      - entryId
+      - kind
+      - startDate
+      - endDate
+      - liftBps
+      - state
+      - revision
+      - createdAt
+      properties:
+        entryId:
+          type: string
+        kind:
+          type: string
+          enum:
+          - HOLIDAY
+          - DEAL_EVENT
+          - OTHER
+        regionId:
+          type: string
+          description: Omitted when the entry applies to every region.
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        liftBps:
+          type: integer
+          minimum: 1
+          maximum: 100000
+        state:
+          type: string
+          enum:
+          - ACTIVE
+          - RETIRED
+        revision:
+          type: integer
+          minimum: 1
+        createdAt:
+          type: string
+          format: date-time
+        retiredAt:
+          type: string
+          format: date-time
+    DemandCalendarEntryList:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DemandCalendarEntry'
+    DemandForecastRow:
+      type: object
+      required:
+      - method
+      - catalogItemId
+      - regionId
+      - weekStart
+      - forecastUnits
+      - calendarRevision
+      - computedAt
+      properties:
+        method:
+          type: string
+          example: seasonal-calendar-v1
+        catalogItemId:
+          type: string
+        regionId:
+          type: string
+        weekStart:
+          type: string
+          format: date
+          description: The Monday (UTC) of the ISO week.
+        forecastUnits:
+          type: integer
+          minimum: 0
+        calendarRevision:
+          type: integer
+          minimum: 0
+          description: The sum of the revisions of every calendar entry when the row was computed.
+        computedAt:
+          type: string
+          format: date-time
+    DemandForecastList:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DemandForecastRow'
+    ForecastAccuracyReport:
+      type: object
+      required:
+      - from
+      - to
+      - method
+      - forecast
+      - placement
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        method:
+          type: string
+          example: seasonal-calendar-v1
+        forecast:
+          type: array
+          description: One row per week and region with a score, ordered by week then region.
+          items:
+            $ref: '#/components/schemas/ForecastAccuracyRow'
+        placement:
+          type: array
+          description: One row per week with a placement advisory, ordered by week.
+          items:
+            $ref: '#/components/schemas/PlacementHitRow'
+    ForecastAccuracyRow:
+      type: object
+      required:
+      - week_start
+      - region_id
+      - forecast_units
+      - actual_units
+      - wape
+      - items
+      properties:
+        week_start:
+          type: string
+          format: date
+        region_id:
+          type: string
+        forecast_units:
+          type: integer
+          minimum: 0
+        actual_units:
+          type: integer
+          minimum: 0
+        wape:
+          type: number
+          nullable: true
+          description: Sum of the absolute item errors over actual_units; null when actual_units is 0.
+        items:
+          type: integer
+          minimum: 0
+    PlacementHitRow:
+      type: object
+      required:
+      - week_start
+      - placement_advisories_with_suggestions
+      - placement_hits
+      - placement_hit_rate
+      properties:
+        week_start:
+          type: string
+          format: date
+        placement_advisories_with_suggestions:
+          type: integer
+          minimum: 0
+        placement_hits:
+          type: integer
+          minimum: 0
+        placement_hit_rate:
+          type: number
+          nullable: true
+          description: placement_hits over placement_advisories_with_suggestions; null when there is none.
     PlacementSuggestion:
       type: object
       required:

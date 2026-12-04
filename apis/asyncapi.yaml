@@ -21,7 +21,7 @@ info:
     Event catalog for the **seller-inbound** bounded context of the retail network (partner tier): the seller-facing front door for stock coming into the network.
     The REST contract is `apis/openapi.yaml`.
 
-    **Published.** Ten types. `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `PlacementPlanSuggested`, `SellerSuspended` and `SellerReinstated` go ONLY to `retailnetwork.seller-inbound.events` (the seller status events are integration facts since ADR 0013); the other four (`SellerOnboarded`, `InboundPlanConfirmed`, `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`) go ONLY to `retailnetwork.seller-inbound.analytics` (the model marks them analytics only). Every event leaves through a **transactional outbox**: the aggregate row and the already-encoded events are written in ONE database transaction and an always-on relay drains them to Kafka (at-least-once; the CloudEvents `id` is stored with the outbox row, so a retry republishes the same `id`).
+    **Published.** Eleven types. `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `PlacementPlanSuggested`, `SellerSuspended` and `SellerReinstated` go ONLY to `retailnetwork.seller-inbound.events` (the seller status events are integration facts since ADR 0013); the other five (`SellerOnboarded`, `InboundPlanConfirmed`, `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`, `DemandForecastScored`) go ONLY to `retailnetwork.seller-inbound.analytics` (the model marks them analytics only). Every event leaves through a **transactional outbox**: the aggregate row and the already-encoded events are written in ONE database transaction and an always-on relay drains them to Kafka (at-least-once; the CloudEvents `id` is stored with the outbox row, so a retry republishes the same `id`).
 
     **Consumed.** Eleven types from four producers (ADR 0003, ADR 0012): node-topology `NodeRegistered`, `NodeOperationalProfileDeclared`, `NodeActivated`, `NodeSuspended`, `NodeRetired` (local NodeInboundView); offer-availability `CatalogItemPackagingDeclared`, `CatalogItemPackLevelRetired` (local CatalogPackagingView), `ListingAvailabilityChanged` (DemandHeatView, the declared-availability half); order-sourcing `FulfillmentReleasedToNode`, `FulfillmentCancelled` (DemandHeatView, the demand half); vendor-connectivity `InboundReceiptSubmitted`. Each is deduplicated on the CloudEvents `id` in the `processed_events` inbox table and dispatched on the full `type`; a message that is not a valid CloudEvents 1.0 envelope is skipped with a WARN and a type this context does not act on is ignored (both are committed past). `data` is decoded tolerantly (unknown fields are ignored). Offsets are committed only after the handler succeeded; a transient failure retries the same message with capped exponential backoff, and a payload that can never be applied (a value the domain refuses, a forbidden transition, an unknown shipment) or an exhausted retry budget is dead-lettered to `<topic>.dlq` with the headers `x-dlq-source-topic`, `x-dlq-source-partition`, `x-dlq-source-offset`, `x-dlq-error` and `x-dlq-failed-at`. The consumed `data` below lists only the fields this context relies on. There are no synchronous calls to any neighbour.
 
@@ -59,7 +59,7 @@ channels:
   sellerInboundAnalytics:
     address: retailnetwork.seller-inbound.analytics
     title: seller-inbound analytics topic
-    description: Analytics-only events. No other context consumes them; this context's own analytics projector (`cmd/si-projector`, consumer group `ANALYTICS_CONSUMER_GROUP`, ADR 0017) reads `InboundPlanConfirmed` from here, together with the events topic, into a separate analytical database.
+    description: Analytics-only events. No other context consumes them; this context's own analytics projector (`cmd/si-projector`, consumer group `ANALYTICS_CONSUMER_GROUP`, ADR 0017) reads `InboundPlanConfirmed` and `DemandForecastScored` from here, together with the events topic, into a separate analytical database.
     messages:
       SellerOnboarded:
         $ref: '#/components/messages/SellerOnboarded'
@@ -69,6 +69,8 @@ channels:
         $ref: '#/components/messages/InboundDiscrepancyRecorded'
       SellerComplianceViolationRecorded:
         $ref: '#/components/messages/SellerComplianceViolationRecorded'
+      DemandForecastScored:
+        $ref: '#/components/messages/DemandForecastScored'
   nodeTopologyEvents:
     address: retailnetwork.node-topology.events
     title: node-topology integration topic
@@ -134,8 +136,8 @@ operations:
     action: send
     title: Publish seller-inbound analytics events
     summary: Publish the analytics-only events through the transactional outbox.
-    description: SellerOnboarded, InboundPlanConfirmed, InboundDiscrepancyRecorded and SellerComplianceViolationRecorded go ONLY to `retailnetwork.seller-inbound.analytics`; no context consumes
-      them.
+    description: SellerOnboarded, InboundPlanConfirmed, InboundDiscrepancyRecorded, SellerComplianceViolationRecorded and DemandForecastScored go ONLY to `retailnetwork.seller-inbound.analytics`;
+      no context consumes them.
     tags:
     - name: seller
     channel:
@@ -145,6 +147,7 @@ operations:
     - $ref: '#/channels/sellerInboundAnalytics/messages/InboundPlanConfirmed'
     - $ref: '#/channels/sellerInboundAnalytics/messages/InboundDiscrepancyRecorded'
     - $ref: '#/channels/sellerInboundAnalytics/messages/SellerComplianceViolationRecorded'
+    - $ref: '#/channels/sellerInboundAnalytics/messages/DemandForecastScored'
   receiveNodeTopologyEvents:
     action: receive
     title: Receive node-topology events
@@ -317,6 +320,41 @@ components:
               gtin: '00614141000036'
               qtyEaches: 24
             confirmedAt: '2026-10-24T13:00:00Z'
+    DemandForecastScored:
+      name: DemandForecastScored
+      x-no-consumer-reason: Analytics-only fact (ADR 0019); published to the analytics topic for reporting and no context in the network consumes it (this context's own projector does not count as a consumer).
+      title: A forecast week was scored
+      summary: The forecast of one region and one week was compared with what was released.
+      description: '`type` = `com.retailnetwork.partner.seller-inbound.demandforecast.DemandForecastScored`; subject and key = `scoreId` = `<method>:<regionId>:<weekStart>` (deterministic: a replay
+        dedupes); stream `analytics`. Raised once per (method, region, week) by the weekly forecast job (ADR 0019) when the week is complete. `forecastUnits` is the sum of the forecast rows of the week
+        (the forecast made one week before), `actualUnits` the units released in it, `absErrorUnits` the sum over items of |forecast - actual| (an item with demand and no forecast counts forecast 0),
+        `itemCount` the items compared. WAPE = absErrorUnits / actualUnits is derived by the report. No PII, no money. Analytics only.'
+      contentType: application/cloudevents+json
+      tags:
+      - name: demandforecast
+      payload:
+        $ref: '#/components/schemas/DemandForecastScoredEvent'
+      examples:
+      - name: demandForecastScored
+        summary: The forecast of reg-east for the week of 2026-12-14 was scored.
+        payload:
+          specversion: '1.0'
+          id: 3f6c2a9e-8b1d-4c7a-9e55-0d2f6b7a1cb9
+          source: /retailnetwork/seller-inbound
+          type: com.retailnetwork.partner.seller-inbound.demandforecast.DemandForecastScored
+          subject: seasonal-calendar-v1:reg-east:2026-12-14
+          time: '2026-12-21T02:00:00Z'
+          datacontenttype: application/json
+          dataschema: urn:retailnetwork:seller-inbound:analytics:DemandForecastScored:v1
+          data:
+            method: seasonal-calendar-v1
+            regionId: reg-east
+            weekStart: '2026-12-14'
+            forecastUnits: 140
+            actualUnits: 152
+            absErrorUnits: 18
+            itemCount: 12
+            scoredAt: '2026-12-21T02:00:00Z'
     PlacementPlanSuggested:
       name: PlacementPlanSuggested
       x-no-consumer-reason: Analytics only in v1 (ADR 0012); no context consumes it yet. Published to the events topic so an agreed consumer can subscribe without a breaking change.
@@ -1263,6 +1301,47 @@ components:
                 type: integer
               reason:
                 type: string
+    DemandForecastScoredEvent:
+      allOf:
+      - $ref: '#/components/schemas/CloudEventEnvelope'
+      - type: object
+        properties:
+          data:
+            type: object
+            required:
+            - method
+            - regionId
+            - weekStart
+            - forecastUnits
+            - actualUnits
+            - absErrorUnits
+            - itemCount
+            - scoredAt
+            properties:
+              method:
+                type: string
+                description: The forecast method (`seasonal-calendar-v1`, ADR 0019).
+              regionId:
+                type: string
+              weekStart:
+                type: string
+                format: date
+                description: The Monday (UTC) of the scored ISO week.
+              forecastUnits:
+                type: integer
+                minimum: 0
+              actualUnits:
+                type: integer
+                minimum: 0
+              absErrorUnits:
+                type: integer
+                minimum: 0
+              itemCount:
+                type: integer
+                minimum: 0
+              scoredAt:
+                type: string
+                format: date-time
     InboundPlanConfirmedEvent:
       allOf:
       - $ref: '#/components/schemas/CloudEventEnvelope'

@@ -94,7 +94,13 @@ func splitTarget(target int, candidates []candidate) []int {
 // candidate node, and an item with no demand anywhere produce no suggestion;
 // an all-round empty result is a legal plan.
 func buildSuggestions(heat []network.RegionHeat, nodes []network.Node, availability []network.NodeAvailability, coverDays int) []placementplan.Suggestion {
-	windowDays := int(network.ObservationWindow / (24 * time.Hour))
+	return buildSuggestionsOver(heat, nodes, availability, coverDays, int(network.ObservationWindow/(24*time.Hour)))
+}
+
+// buildSuggestionsOver is the formula over a demand that spans windowDays days
+// (the observation window of demand-heat-v1, the cover horizon of
+// demand-forecast-v1: ADR 0019).
+func buildSuggestionsOver(heat []network.RegionHeat, nodes []network.Node, availability []network.NodeAvailability, coverDays, windowDays int) []placementplan.Suggestion {
 	declared := make(map[string]int, len(availability))
 	for _, a := range availability {
 		declared[a.NodeID] = a.AvailableQty
@@ -191,8 +197,12 @@ func (s *Service) ComputePlacementPlan(ctx context.Context, in requests.ComputeP
 	if in.CoverDays < placementplan.MinCoverDays || in.CoverDays > placementplan.MaxCoverDays {
 		return views.PlacementPlan{}, ports.ErrInvalidCoverDays
 	}
+	basis, err := s.resolveBasis(in.Basis)
+	if err != nil {
+		return views.PlacementPlan{}, err
+	}
 	var out views.PlacementPlan
-	err := s.atomically(ctx, func(ctx context.Context) error {
+	err = s.atomically(ctx, func(ctx context.Context) error {
 		if err := s.requireActiveSeller(ctx, in.SellerID); err != nil {
 			return err
 		}
@@ -204,11 +214,14 @@ func (s *Service) ComputePlacementPlan(ctx context.Context, in requests.ComputeP
 		if err := s.supersedePrevious(ctx, in.SellerID, in.CatalogItemID, now); err != nil {
 			return err
 		}
-		windowDays := int(network.ObservationWindow / (24 * time.Hour))
+		basis, windowDays, heat, err := s.demandForBasis(ctx, basis, in, facts.heat, now)
+		if err != nil {
+			return err
+		}
 		p, evs, err := placementplan.Compute(placementplan.NewPlan{
 			ID: placementplan.ID(s.d.IDs.NewID("plp")), SellerID: in.SellerID, CatalogItemID: in.CatalogItemID,
-			CoverDays: in.CoverDays, WindowDays: windowDays,
-			Suggestions: buildSuggestions(facts.heat, facts.nodes, facts.availability, in.CoverDays),
+			CoverDays: in.CoverDays, WindowDays: windowDays, Basis: basis,
+			Suggestions: buildSuggestionsOver(heat, facts.nodes, facts.availability, in.CoverDays, windowDays),
 		}, now)
 		if err != nil {
 			return err

@@ -66,7 +66,7 @@ func newReplayFixture(t *testing.T) replayFixture {
 	ad := postgresAdapters(pool, nil)
 	races := &racingSellers{SellerRepository: ad.deps.Sellers, pool: pool}
 	ad.deps.Sellers = races
-	svc := buildService(ad, nil)
+	svc := buildService(ad, runtimeEnv{}, nil)
 	router := inboundhttp.NewRouter(&inboundhttp.Server{Service: svc, Idempotency: ad.idempotency}, nil, "")
 	return replayFixture{pool: pool, router: router, races: races}
 }

@@ -31,6 +31,10 @@ type runtimeEnv struct {
 	groups        map[string]string
 	ssccPrefix    string
 	ssccExtension int
+	// forecastEnabled starts the weekly forecast job (FORECAST_ENABLED);
+	// placementBasis is the default basis of a compute command (ADR 0019).
+	forecastEnabled bool
+	placementBasis  string
 }
 
 // loadRuntime validates the environment before anything is opened or bound.
@@ -51,6 +55,9 @@ func loadRuntime(env func(string) string) (runtimeEnv, error) {
 			return runtimeEnv{}, fmt.Errorf("%s is required: the consumer always runs on real Kafka", name)
 		}
 		rt.groups[name] = env(name)
+	}
+	if err := loadForecast(env, &rt); err != nil {
+		return runtimeEnv{}, err
 	}
 	rt.ssccPrefix = strings.TrimSpace(env("SSCC_COMPANY_PREFIX"))
 	if rt.ssccPrefix == "" {

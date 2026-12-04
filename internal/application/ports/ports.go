@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/claudioed/seller-inbound/internal/domain/capacity"
+	"github.com/claudioed/seller-inbound/internal/domain/demandcalendar"
+	"github.com/claudioed/seller-inbound/internal/domain/forecast"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundplan"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundshipment"
 	"github.com/claudioed/seller-inbound/internal/domain/network"
@@ -153,6 +155,45 @@ type CapacityAllocations interface {
 	// Allocations answers the seller's reservations of the month, ordered by
 	// node id (the operator-facing honesty surface, ADR 0015).
 	Allocations(ctx context.Context, sellerID, month string) ([]capacity.Allocation, error)
+}
+
+// DemandCalendar persists DemandCalendarEntry aggregates (ADR 0019).
+type DemandCalendar interface {
+	// Get returns the entry, or ErrNotFound.
+	Get(ctx context.Context, id demandcalendar.ID) (*demandcalendar.Entry, error)
+	// Save persists the entry under the concurrency rule of the package comment.
+	Save(ctx context.Context, e *demandcalendar.Entry) error
+	// List returns the entries ordered by start date then id. An empty
+	// regionID means every entry; a regionID keeps the entries of that region
+	// AND the ones that apply to every region. An empty state means both.
+	List(ctx context.Context, regionID string, state demandcalendar.State) ([]*demandcalendar.Entry, error)
+}
+
+// ForecastStore holds the forecast read model and its scores (ADR 0019).
+type ForecastStore interface {
+	// WeeklyDemand sums the live released lines per (item, region, ISO week)
+	// for the weeks that start in [from, to). A line whose node has no region
+	// yet contributes nothing.
+	WeeklyDemand(ctx context.Context, from, to time.Time) ([]forecast.WeeklyDemand, error)
+	// SaveForecasts upserts the rows. A row whose week_start is at or before
+	// frozenThrough is never rewritten (a week is frozen when it starts); a
+	// new such row is not created either. It answers how many rows it wrote.
+	SaveForecasts(ctx context.Context, rows []forecast.StoredRow, frozenThrough time.Time) (int, error)
+	// Forecasts answers the method's rows whose week starts in [from, to),
+	// ordered by region, item, week. An empty itemID or regionID matches all.
+	Forecasts(ctx context.Context, method, catalogItemID, regionID string, from, to time.Time) ([]forecast.StoredRow, error)
+	// ForecastWeeks answers the distinct week starts of the method's rows in
+	// [from, to), oldest first.
+	ForecastWeeks(ctx context.Context, method string, from, to time.Time) ([]time.Time, error)
+	// LastComputedAt is the newest computed_at of the method's rows; ok is
+	// false while there is none.
+	LastComputedAt(ctx context.Context, method string) (at time.Time, ok bool, err error)
+	// SaveScore inserts the score unless the (method, region, week) already
+	// has one; inserted tells which. Replays therefore yield one row.
+	SaveScore(ctx context.Context, s forecast.ScoreRow) (inserted bool, err error)
+	// Scores answers the method's scores of the weeks in [from, to), ordered
+	// by week then region.
+	Scores(ctx context.Context, method string, from, to time.Time) ([]forecast.ScoreRow, error)
 }
 
 // EventOutbox is the write side of the transactional outbox. Called with the
