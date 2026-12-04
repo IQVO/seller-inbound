@@ -112,6 +112,12 @@ FORECAST_ENABLED: {{ . | quote }}
 {{- with .Values.config.placementBasisDefault }}
 PLACEMENT_BASIS_DEFAULT: {{ . | quote }}
 {{- end }}
+{{- with .Values.config.fastAssortmentEnabled }}
+FAST_ASSORTMENT_ENABLED: {{ . | quote }}
+{{- end }}
+{{- with .Values.config.fastAssortmentNodeVolumes }}
+FAST_ASSORTMENT_NODE_VOLUMES: {{ . | quote }}
+{{- end }}
 {{- end -}}
 
 {{/*

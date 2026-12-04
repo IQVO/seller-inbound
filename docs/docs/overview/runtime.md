@@ -36,6 +36,8 @@ absolute http(s) URL the card advertises) is mandatory; the chart deploys it beh
 | `EVENT_PUBLISHER` | `kafka` | Only `kafka` is accepted; any other value is a boot error. |
 | `FORECAST_ENABLED` | `false` | Starts the daily demand-forecast job (ADR 0019): forecast rows of the next 13 weeks and the weekly scores. Off: the routes exist and answer empty. A value that is not a boolean is a boot error. |
 | `PLACEMENT_BASIS_DEFAULT` | `demand-heat-v1` | Basis of a placement plan whose request names none: `demand-heat-v1` or `demand-forecast-v1` (ADR 0019). An unknown value is a boot error. |
+| `FAST_ASSORTMENT_ENABLED` | `false` | Lets `POST /fast-assortment-plans` compute the fast-node assortment advisory (ADR 0020). Off: every node answers `409 node-not-fast`, nothing is stored, the list answers empty. A value that is not a boolean is a boot error. |
+| `FAST_ASSORTMENT_NODE_VOLUMES` | empty | `nodeId=dm3,nodeId=dm3`: the fast assortment volume a node declared, until node-topology publishes `fastAssortmentVolumeDm3` (ADR 0020); the node's own declaration wins. A malformed or duplicate entry is a boot error. |
 | `HTTP_ADDR` | `:8080` | Listen address. |
 | `OUTBOX_RELAY_INTERVAL` | `1s` | Poll interval of the relay (Go duration or seconds). |
 | `OUTBOX_MAX_ATTEMPTS` | `20` | Failures before the relay excludes a row; `0` = unlimited. |

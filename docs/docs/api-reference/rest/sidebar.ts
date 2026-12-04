@@ -196,6 +196,40 @@ const sidebar: SidebarsConfig = {
     },
     {
       type: "category",
+      label: "Fast Assortment",
+      link: {
+        type: "doc",
+        id: "api-reference/rest/fast-assortment",
+      },
+      items: [
+        {
+          type: "doc",
+          id: "api-reference/rest/compute-fast-assortment-plan",
+          label: "Compute the fast assortment advisory of one node (ComputeFastAssortmentPlan)",
+          className: "api-method post",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/list-fast-assortment-plans",
+          label: "Page the fast assortment plans, newest first",
+          className: "api-method get",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/get-fast-assortment-plan",
+          label: "Read one fast assortment plan in any state",
+          className: "api-method get",
+        },
+        {
+          type: "doc",
+          id: "api-reference/rest/get-fast-assortment-coverage",
+          label: "Measure a fast assortment plan against the released demand of its region",
+          className: "api-method get",
+        },
+      ],
+    },
+    {
+      type: "category",
       label: "Reports",
       link: {
         type: "doc",

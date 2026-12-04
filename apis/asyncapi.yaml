@@ -21,7 +21,7 @@ info:
     Event catalog for the **seller-inbound** bounded context of the retail network (partner tier): the seller-facing front door for stock coming into the network.
     The REST contract is `apis/openapi.yaml`.
 
-    **Published.** Eleven types. `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `PlacementPlanSuggested`, `SellerSuspended` and `SellerReinstated` go ONLY to `retailnetwork.seller-inbound.events` (the seller status events are integration facts since ADR 0013); the other five (`SellerOnboarded`, `InboundPlanConfirmed`, `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`, `DemandForecastScored`) go ONLY to `retailnetwork.seller-inbound.analytics` (the model marks them analytics only). Every event leaves through a **transactional outbox**: the aggregate row and the already-encoded events are written in ONE database transaction and an always-on relay drains them to Kafka (at-least-once; the CloudEvents `id` is stored with the outbox row, so a retry republishes the same `id`).
+    **Published.** Twelve types. `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `PlacementPlanSuggested`, `FastAssortmentSuggested`, `SellerSuspended` and `SellerReinstated` go ONLY to `retailnetwork.seller-inbound.events` (the seller status events are integration facts since ADR 0013); the other five (`SellerOnboarded`, `InboundPlanConfirmed`, `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`, `DemandForecastScored`) go ONLY to `retailnetwork.seller-inbound.analytics` (the model marks them analytics only). Every event leaves through a **transactional outbox**: the aggregate row and the already-encoded events are written in ONE database transaction and an always-on relay drains them to Kafka (at-least-once; the CloudEvents `id` is stored with the outbox row, so a retry republishes the same `id`).
 
     **Consumed.** Eleven types from four producers (ADR 0003, ADR 0012): node-topology `NodeRegistered`, `NodeOperationalProfileDeclared`, `NodeActivated`, `NodeSuspended`, `NodeRetired` (local NodeInboundView); offer-availability `CatalogItemPackagingDeclared`, `CatalogItemPackLevelRetired` (local CatalogPackagingView), `ListingAvailabilityChanged` (DemandHeatView, the declared-availability half); order-sourcing `FulfillmentReleasedToNode`, `FulfillmentCancelled` (DemandHeatView, the demand half); vendor-connectivity `InboundReceiptSubmitted`. Each is deduplicated on the CloudEvents `id` in the `processed_events` inbox table and dispatched on the full `type`; a message that is not a valid CloudEvents 1.0 envelope is skipped with a WARN and a type this context does not act on is ignored (both are committed past). `data` is decoded tolerantly (unknown fields are ignored). Offsets are committed only after the handler succeeded; a transient failure retries the same message with capped exponential backoff, and a payload that can never be applied (a value the domain refuses, a forbidden transition, an unknown shipment) or an exhausted retry budget is dead-lettered to `<topic>.dlq` with the headers `x-dlq-source-topic`, `x-dlq-source-partition`, `x-dlq-source-offset`, `x-dlq-error` and `x-dlq-failed-at`. The consumed `data` below lists only the fields this context relies on. There are no synchronous calls to any neighbour.
 
@@ -41,7 +41,7 @@ channels:
   sellerInboundEvents:
     address: retailnetwork.seller-inbound.events
     title: seller-inbound integration topic
-    description: This service's integration topic, written by the outbox relay; key = subject. Carries the three shipment events other contexts consume, the seller status events SellerSuspended and SellerReinstated (consumed by offer-availability, ADR 0013) plus PlacementPlanSuggested (analytics only in v1, ADR 0012). Every message carries the CloudEvents content-type header.
+    description: This service's integration topic, written by the outbox relay; key = subject. Carries the three shipment events other contexts consume, the seller status events SellerSuspended and SellerReinstated (consumed by offer-availability, ADR 0013) plus PlacementPlanSuggested (analytics only in v1, ADR 0012) and FastAssortmentSuggested (ADR 0020). Every message carries the CloudEvents content-type header.
       Dispatch on the full `type`, ignore unknown types, dedupe on `id`.
     messages:
       InboundShipmentLabelled:
@@ -52,6 +52,8 @@ channels:
         $ref: '#/components/messages/InboundShipmentReceived'
       PlacementPlanSuggested:
         $ref: '#/components/messages/PlacementPlanSuggested'
+      FastAssortmentSuggested:
+        $ref: '#/components/messages/FastAssortmentSuggested'
       SellerSuspended:
         $ref: '#/components/messages/SellerSuspended'
       SellerReinstated:
@@ -119,7 +121,7 @@ operations:
     title: Publish seller-inbound integration events
     summary: Publish the shipment and seller status events other contexts consume plus the placement advisory.
     description: The service sends InboundShipmentLabelled, InboundShipmentShipped, InboundShipmentReceived, SellerSuspended and SellerReinstated (ADR 0013) to `retailnetwork.seller-inbound.events`
-      through the transactional outbox, plus PlacementPlanSuggested (analytics only in v1, ADR 0012). Consumers route on the full `type`.
+      through the transactional outbox, plus PlacementPlanSuggested (analytics only in v1, ADR 0012) and FastAssortmentSuggested (ADR 0020). Consumers route on the full `type`.
     tags:
     - name: inboundshipment
     - name: seller
@@ -130,6 +132,7 @@ operations:
     - $ref: '#/channels/sellerInboundEvents/messages/InboundShipmentShipped'
     - $ref: '#/channels/sellerInboundEvents/messages/InboundShipmentReceived'
     - $ref: '#/channels/sellerInboundEvents/messages/PlacementPlanSuggested'
+    - $ref: '#/channels/sellerInboundEvents/messages/FastAssortmentSuggested'
     - $ref: '#/channels/sellerInboundEvents/messages/SellerSuspended'
     - $ref: '#/channels/sellerInboundEvents/messages/SellerReinstated'
   publishSellerInboundAnalytics:
@@ -396,6 +399,54 @@ components:
               regionDemandUnits: 140
               nodeAvailabilityUnits: 20
             createdAt: '2026-11-02T13:00:00Z'
+    FastAssortmentSuggested:
+      name: FastAssortmentSuggested
+      x-no-consumer-reason: Advisory in v1 (ADR 0020); the Vendor API surface for advice is a later wave, no context consumes it yet. Published to the events topic so an agreed consumer can subscribe without a breaking change.
+      title: The network recorded a fast assortment advisory for a node
+      summary: The network recorded the advised fast assortment of one node.
+      description: '`type` = `com.retailnetwork.partner.seller-inbound.fastassortmentplan.FastAssortmentSuggested`; subject and key = the plan id; stream `events`. Raised by ComputeFastAssortmentPlan.
+        An empty `items` array is legal: the region had no item with a known unit volume that fits. The event is the record of the advisory, not an instruction.'
+      contentType: application/cloudevents+json
+      tags:
+      - name: fastassortmentplan
+      payload:
+        $ref: '#/components/schemas/FastAssortmentSuggestedEvent'
+      examples:
+      - name: fastAssortmentSuggested
+        summary: A fast assortment of two items for one node.
+        payload:
+          specversion: '1.0'
+          id: 7a1c2e4b-3d5f-4a60-9b71-c8d9e0f1a2b3
+          source: /retailnetwork/seller-inbound
+          type: com.retailnetwork.partner.seller-inbound.fastassortmentplan.FastAssortmentSuggested
+          subject: fap-0f3a91
+          time: '2026-12-04T13:00:00Z'
+          datacontenttype: application/json
+          dataschema: urn:retailnetwork:seller-inbound:events:FastAssortmentSuggested:v1
+          data:
+            planId: fap-0f3a91
+            nodeId: node-0f3a91
+            regionId: reg-east
+            method: fast-assortment-v1
+            basis: demand-heat-v1
+            volumeDm3: 1000
+            coverDays: 7
+            items:
+            - rank: 1
+              catalogItemId: item-004512
+              coverUnits: 70
+              footprintDm3: 70
+              completedOrders: 1
+              score: 73
+            - rank: 2
+              catalogItemId: item-004513
+              coverUnits: 35
+              footprintDm3: 70
+              completedOrders: 1
+              score: 38
+            unknownVolumeItems: 3
+            spreadOrders: 1
+            createdAt: '2026-12-04T13:00:00Z'
     ListingAvailabilityChanged:
       name: ListingAvailabilityChanged
       title: A listing declared new availability
@@ -1197,6 +1248,79 @@ components:
               createdAt:
                 type: string
                 format: date-time
+    FastAssortmentSuggestedEvent:
+      allOf:
+      - $ref: '#/components/schemas/CloudEventEnvelope'
+      - type: object
+        properties:
+          data:
+            type: object
+            required:
+            - planId
+            - nodeId
+            - regionId
+            - method
+            - basis
+            - volumeDm3
+            - coverDays
+            - items
+            - unknownVolumeItems
+            - spreadOrders
+            - createdAt
+            properties:
+              planId:
+                type: string
+              nodeId:
+                type: string
+              regionId:
+                type: string
+              method:
+                type: string
+                description: The formula, fast-assortment-v1 (ADR 0020).
+              basis:
+                type: string
+                enum:
+                - demand-heat-v1
+                - demand-forecast-v1
+              volumeDm3:
+                type: integer
+                description: The fast assortment volume of the node at compute time, cubic decimetres.
+              coverDays:
+                type: integer
+              items:
+                type: array
+                description: Legal and possibly empty, in pick order.
+                items:
+                  type: object
+                  required:
+                  - rank
+                  - catalogItemId
+                  - coverUnits
+                  - footprintDm3
+                  - completedOrders
+                  - score
+                  properties:
+                    rank:
+                      type: integer
+                    catalogItemId:
+                      type: string
+                    coverUnits:
+                      type: integer
+                    footprintDm3:
+                      type: integer
+                    completedOrders:
+                      type: integer
+                    score:
+                      type: integer
+              unknownVolumeItems:
+                type: integer
+                description: Region items left out because no unit volume is known.
+              spreadOrders:
+                type: integer
+                description: Orders skipped because they were released outside the node's region.
+              createdAt:
+                type: string
+                format: date-time
     PlacementSuggestion:
       type: object
       required:
@@ -1264,10 +1388,24 @@ components:
                 type: integer
               orderId:
                 type: string
+                description: The customer order of a plain release. Optional for this context; ADR 0020 keeps it per line as the co-occurrence fact of the fast assortment advisory (a value that is not a valid id is dropped, the demand still counts).
               groupNo:
                 type: integer
               nodeId:
                 type: string
+              members:
+                type: array
+                description: On a merged release, the orders it merges; the order of a line is its member's `orderId` (ADR 0020).
+                items:
+                  type: object
+                  required:
+                  - assignmentId
+                  - orderId
+                  properties:
+                    assignmentId:
+                      type: string
+                    orderId:
+                      type: string
               lines:
                 type: array
                 items:
@@ -1282,6 +1420,9 @@ components:
                       type: string
                     quantity:
                       type: integer
+                    assignmentId:
+                      type: string
+                      description: On a merged release, the member the line belongs to.
     FulfillmentCancelledIn:
       allOf:
       - $ref: '#/components/schemas/CloudEventEnvelope'
@@ -1597,6 +1738,10 @@ components:
                 type: integer
               inbound:
                 $ref: '#/components/schemas/InboundLimits'
+              fastAssortmentVolumeDm3:
+                type: integer
+                minimum: 1
+                description: Optional and additive (ADR 0020; node-topology does not publish it yet). The volume the node holds for its curated fast assortment, cubic decimetres; absent = the node is not a fast node.
     NodeActivatedIn:
       allOf:
       - $ref: '#/components/schemas/CloudEventEnvelope'

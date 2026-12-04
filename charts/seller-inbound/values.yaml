@@ -112,6 +112,14 @@ config:
   # PLACEMENT_BASIS_DEFAULT (ADR 0019): demand-heat-v1 | demand-forecast-v1.
   # Empty = not rendered (binary default: demand-heat-v1).
   placementBasisDefault: ""
+  # FAST_ASSORTMENT_ENABLED (ADR 0020): "true" lets POST /fast-assortment-plans
+  # compute an advisory. Empty = not rendered (binary default: off, every node
+  # answers 409 node-not-fast).
+  fastAssortmentEnabled: ""
+  # FAST_ASSORTMENT_NODE_VOLUMES (ADR 0020): "nodeId=dm3,nodeId=dm3", the volume
+  # a node declared for its fast assortment until node-topology publishes it.
+  # Empty = not rendered.
+  fastAssortmentNodeVolumes: ""
 
   # STABLE consumer group ids, service-prefixed, never the pod name: a
   # rescheduled pod must resume from its committed offsets. All REQUIRED (empty
