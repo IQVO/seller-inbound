@@ -133,8 +133,9 @@ func buildDeps(ctx context.Context, logger *slog.Logger, databaseURL, migrations
 		Plans:     postgres.NewPlanRepo(pool),
 		Shipments: postgres.NewShipmentRepo(pool),
 		Scorecard: postgres.NewScorecardFacts(pool),
+		Cover:     postgres.NewSellerCoverRepo(pool),
 		Clock:     clock.System{},
-	}, usecases.Config{Logger: logger})
+	}, usecases.Config{Logger: logger, CoverEnabled: true}) // reads the stored cover state; the api switch gates the job (ADR 0021)
 	return inboundmcp.Deps{Reads: svc}, pool.Close, nil
 }
 

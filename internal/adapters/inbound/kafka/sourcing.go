@@ -17,6 +17,9 @@ type releaseLineData struct {
 	// AssignmentID names the member of a merged release the line belongs to
 	// (optional; absent on a plain release).
 	AssignmentID string `json:"assignmentId"`
+	// OwnerRef is the seller whose stock the line takes (optional; omitted
+	// when the line is operator-owned, ADR 0021).
+	OwnerRef string `json:"ownerRef"`
 }
 
 // releaseMemberData is one member of a merged release: its own order.
@@ -69,7 +72,7 @@ func SourcingHandlers(svc *usecases.Service) map[string]HandlerFunc {
 				NodeID: d.NodeID, ReleasedAt: e.Time()}
 			for i, l := range d.Lines {
 				in.Lines = append(in.Lines, requests.ReleaseLine{LineNo: i + 1, CatalogItemID: l.CatalogItemID,
-					Quantity: l.Quantity, OrderID: d.orderOf(l)})
+					Quantity: l.Quantity, OrderID: d.orderOf(l), OwnerRef: l.OwnerRef})
 			}
 			return permanent(svc.ApplyFulfillmentReleased(ctx, e.ID(), in))
 		},

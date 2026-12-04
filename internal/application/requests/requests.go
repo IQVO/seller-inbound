@@ -148,6 +148,9 @@ type ReleaseLine struct {
 	// OrderID is the customer order of the line (ADR 0020); empty when the
 	// release carries none.
 	OrderID string
+	// OwnerRef is the seller whose stock the line takes (ADR 0021); empty
+	// when the line is operator-owned.
+	OwnerRef string
 }
 
 // FulfillmentReleased is the consumed order-sourcing
@@ -174,6 +177,9 @@ type ListingAvailabilityChanged struct {
 	NodeID        string
 	AvailableQty  int
 	AsOf          time.Time
+	// OwnerRef is the owning seller of the listing (ADR 0021); empty for an
+	// operator-owned listing.
+	OwnerRef string
 }
 
 // ComputePlacementPlan is command ComputePlacementPlan. CoverDays is 0 when

@@ -23,6 +23,7 @@ Every Kafka message of the retail network is a CloudEvents 1.0 event in structur
 | `FastAssortmentSuggested` (ADR 0020) | `fastassortmentplan` | `planId` | `retailnetwork.seller-inbound.events` |
 | `SellerSuspended`, `SellerReinstated` (ADR 0013) | `seller` | `sellerId` | `retailnetwork.seller-inbound.events` |
 | `SellerOnboarded` | `seller` | `sellerId` | `retailnetwork.seller-inbound.analytics` |
+| `SellerItemCoverChanged` (ADR 0021) | `seller` | `sellerId` | `retailnetwork.seller-inbound.analytics` |
 | `InboundPlanConfirmed` | `inboundplan` | `planId` | `retailnetwork.seller-inbound.analytics` |
 | `InboundDiscrepancyRecorded` | `inboundshipment` | `shipmentId` | `retailnetwork.seller-inbound.analytics` |
 | `SellerComplianceViolationRecorded` | `seller` | `sellerId` | `retailnetwork.seller-inbound.analytics` |
@@ -40,6 +41,7 @@ type: com.retailnetwork.partner.seller-inbound.placementplan.PlacementPlanSugges
 type: com.retailnetwork.partner.seller-inbound.fastassortmentplan.FastAssortmentSuggested stream: events
 type: com.retailnetwork.partner.seller-inbound.inboundshipment.InboundDiscrepancyRecorded stream: analytics
 type: com.retailnetwork.partner.seller-inbound.seller.SellerComplianceViolationRecorded stream: analytics
+type: com.retailnetwork.partner.seller-inbound.seller.SellerItemCoverChanged stream: analytics
 type: com.retailnetwork.partner.seller-inbound.demandforecast.DemandForecastScored stream: analytics
 ```
 

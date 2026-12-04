@@ -8,6 +8,7 @@ import (
 
 	"github.com/claudioed/seller-inbound/internal/adapters/kafka/cloudevents"
 	"github.com/claudioed/seller-inbound/internal/application/outbox"
+	"github.com/claudioed/seller-inbound/internal/domain/cover"
 	"github.com/claudioed/seller-inbound/internal/domain/fastassortment"
 	"github.com/claudioed/seller-inbound/internal/domain/forecast"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundplan"
@@ -277,6 +278,8 @@ func payloadFor(ev shared.Event) (any, error) {
 		return forecastPayload(e), nil
 	case fastassortment.FastAssortmentSuggested:
 		return fastAssortmentPayload(e), nil
+	case cover.SellerItemCoverChanged:
+		return coverPayload(e), nil
 	default:
 		return shipmentPayload(ev)
 	}

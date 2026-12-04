@@ -33,7 +33,7 @@ func newEnvCfg(t *testing.T, cfg usecases.Config) *env {
 		Packaging: store.Packaging(), DemandHeat: store.DemandHeat(), Listings: store.Listings(), PlacementPlans: store.PlacementPlans(),
 		Outbox: store.Outbox(), Inbox: store.Inbox(), Clock: clock, IDs: &memory.SequentialIDs{}, SSCC: issuer,
 		Calendar: store.Calendar(), Forecasts: store.Forecasts(),
-		FastPlans: store.FastAssortmentPlans(), Assortment: store.AssortmentFacts(),
+		FastPlans: store.FastAssortmentPlans(), Assortment: store.AssortmentFacts(), Cover: store.Cover(),
 	}, cfg)
 	return &env{svc: svc, store: store, clock: clock, sscc: issuer}
 }

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/claudioed/seller-inbound/internal/domain/capacity"
+	"github.com/claudioed/seller-inbound/internal/domain/cover"
 	"github.com/claudioed/seller-inbound/internal/domain/demandcalendar"
 	"github.com/claudioed/seller-inbound/internal/domain/fastassortment"
 	"github.com/claudioed/seller-inbound/internal/domain/forecast"
@@ -230,6 +231,34 @@ type AssortmentFacts interface {
 	// ItemVolumes answers the known unit volume of the items; an item with
 	// none is absent from the map.
 	ItemVolumes(ctx context.Context, catalogItemIDs []string) (map[string]int, error)
+}
+
+// SellerCover is the read model of the days-of-supply signal (ADR 0021): the
+// stock a seller holds per node (owner-scoped, unlike the placement view), the
+// facts the rule reads from the demand and forecast views, and the stored
+// assessment of each (seller, item).
+type SellerCover interface {
+	// SaveStock upserts the (seller, item, node) row; a row whose asOf is
+	// older than the stored one is ignored.
+	SaveStock(ctx context.Context, row cover.StockRow) error
+	// StockUnits sums the seller's available units of the item over nodes.
+	StockUnits(ctx context.Context, sellerID, catalogItemID string) (int64, error)
+	// SellerDemand sums, per (seller, item), the units of the lines that
+	// carry an owner and were released in [from, to), ordered by seller then item.
+	SellerDemand(ctx context.Context, from, to time.Time) ([]cover.SellerDemand, error)
+	// ReleasedUnits sums the units released in [from, to) per item, every owner.
+	ReleasedUnits(ctx context.Context, from, to time.Time) (map[string]int64, error)
+	// ForecastedUnits sums, per item and over every region, the forecast of
+	// the method for the weeks whose Monday is in [from, to).
+	ForecastedUnits(ctx context.Context, method string, from, to time.Time) (map[string]int64, error)
+	// State returns the stored assessment of (seller, item).
+	State(ctx context.Context, sellerID, catalogItemID string) (cover.State, bool, error)
+	// SaveState inserts or overwrites the assessment.
+	SaveState(ctx context.Context, s cover.State) error
+	// Counts answers how many items of the seller are assessed and how many are low.
+	Counts(ctx context.Context, sellerID string) (assessed, low int, err error)
+	// LastAssessedAt is the newest assessment instant of any item.
+	LastAssessedAt(ctx context.Context) (at time.Time, ok bool, err error)
 }
 
 // EventOutbox is the write side of the transactional outbox. Called with the

@@ -127,6 +127,7 @@ func toScorecard(v views.SellerScorecard) scorecardView {
 		ShipmentsReceived: v.ShipmentsReceived, CartonsReported: v.CartonsReported, CartonsReceived: v.CartonsReceived,
 		ReceiptAccuracyRate: v.ReceiptAccuracyRate, DiscrepancyRatePerShipment: v.DiscrepancyRatePerShipment,
 		DiscrepanciesByKind: kind, ComplianceViolations: v.ComplianceViolations, ComplianceTier: v.ComplianceTier,
+		AssessedItems: v.AssessedItems, LowCoverItems: v.LowCoverItems, LowCoverShare: v.LowCoverShare,
 	}
 }
 

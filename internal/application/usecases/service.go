@@ -31,6 +31,11 @@ type Config struct {
 	// inside this context (FAST_ASSORTMENT_NODE_VOLUMES) until node-topology
 	// carries the field; the node's own declaration wins.
 	FastAssortmentVolumes map[string]int
+	// CoverEnabled turns the days-of-supply job and the scorecard cover
+	// measure on (COVER_ENABLED; default off, ADR 0021). LowCoverDays is the
+	// threshold T (LOW_COVER_DAYS; 0 = 28).
+	CoverEnabled bool
+	LowCoverDays int
 }
 
 // DefaultSsccIssueAttempts is the default of Config.SsccIssueAttempts.
@@ -61,6 +66,9 @@ type Deps struct {
 	// A nil Assortment skips the item-volume write of CreateInboundPlan.
 	FastPlans  ports.FastAssortmentPlans
 	Assortment ports.AssortmentFacts
+	// Cover backs the days-of-supply signal (ADR 0021); nil records and
+	// assesses nothing.
+	Cover ports.SellerCover
 	// Metrics is the Tier 2 business counter; nil is a no-op.
 	Metrics ports.ShipmentMetrics
 }

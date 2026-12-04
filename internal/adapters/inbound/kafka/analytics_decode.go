@@ -28,6 +28,7 @@ func projectedKinds() map[string]report.Kind {
 		cloudevents.Type(entityPlacementPlan, string(report.KindPlacementPlanSuggested)):    report.KindPlacementPlanSuggested,
 		cloudevents.Type(entityInboundShipment, string(report.KindInboundShipmentReceived)): report.KindInboundShipmentReceived,
 		cloudevents.Type(entityDemandForecast, string(report.KindDemandForecastScored)):     report.KindDemandForecastScored,
+		cloudevents.Type(entitySeller, string(report.KindSellerItemCoverChanged)):           report.KindSellerItemCoverChanged,
 	}
 }
 
@@ -84,6 +85,14 @@ type analyticsData struct {
 	AbsErrorUnits int       `json:"absErrorUnits"`
 	ItemCount     int       `json:"itemCount"`
 	ScoredAt      time.Time `json:"scoredAt"`
+
+	// SellerItemCoverChanged (ADR 0021).
+	Low              bool      `json:"low"`
+	CoverBackDays    float64   `json:"coverBackDays"`
+	CoverForwardDays float64   `json:"coverForwardDays"`
+	ForwardBasis     string    `json:"forwardBasis"`
+	ThresholdDays    int       `json:"thresholdDays"`
+	AssessedAt       time.Time `json:"assessedAt"`
 }
 
 // toEvent decodes and validates a CloudEvent of a projected kind. Every error
@@ -95,6 +104,9 @@ func toEvent(kind report.Kind, evt ce.Event) (report.Event, error) {
 	}
 	if kind == report.KindDemandForecastScored {
 		return toScoredEvent(d, evt)
+	}
+	if kind == report.KindSellerItemCoverChanged {
+		return toCoverEvent(d, evt)
 	}
 	subjectOf, occurredAt := d.aggregate(kind)
 	if subjectOf == "" || subjectOf != evt.Subject() {
@@ -144,6 +156,21 @@ func toScoredEvent(d analyticsData, evt ce.Event) (report.Event, error) {
 	if e.SubjectID != evt.Subject() {
 		return report.Event{}, fmt.Errorf("%s %s: the score id %q does not match the subject %q", report.KindDemandForecastScored, evt.ID(), e.SubjectID, evt.Subject())
 	}
+	if err := e.Validate(); err != nil {
+		return report.Event{}, err
+	}
+	return e, nil
+}
+
+// toCoverEvent decodes a SellerItemCoverChanged: its subject is the sellerId and
+// its business instant the assessment.
+func toCoverEvent(d analyticsData, evt ce.Event) (report.Event, error) {
+	if d.SellerID == "" || d.SellerID != evt.Subject() {
+		return report.Event{}, fmt.Errorf("%s %s: the sellerId %q does not match the subject %q", report.KindSellerItemCoverChanged, evt.ID(), d.SellerID, evt.Subject())
+	}
+	e := report.Event{Kind: report.KindSellerItemCoverChanged, EventID: evt.ID(), At: evt.Time().UTC(), SubjectID: d.SellerID, SellerID: d.SellerID,
+		OccurredAt: d.AssessedAt.UTC(), CatalogItemID: d.CatalogItemID, Low: d.Low, CoverBackDays: d.CoverBackDays, CoverFwdDays: d.CoverForwardDays,
+		ForwardBasis: d.ForwardBasis, ThresholdDays: d.ThresholdDays}
 	if err := e.Validate(); err != nil {
 		return report.Event{}, err
 	}

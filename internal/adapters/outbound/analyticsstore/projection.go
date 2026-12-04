@@ -53,6 +53,10 @@ const (
 	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 	ON CONFLICT (score_id) DO NOTHING`
 
+	insertCoverSQL = `
+	INSERT INTO seller_cover_events (event_id, seller_id, catalog_item_id, low, cover_back_days, cover_fwd_days, forward_basis, threshold_days, assessed_at)
+	VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`
+
 	insertLineSQL = `
 	INSERT INTO received_stock_lines (event_id, gtin, catalog_item_id, qty_eaches, seller_id, received_at)
 	VALUES ($1, $2, $3, $4, $5, $6)`
@@ -100,6 +104,10 @@ func project(ctx context.Context, tx pgx.Tx, e report.Event) error {
 	case report.KindDemandForecastScored:
 		_, err := tx.Exec(ctx, insertScoreSQL, e.ScoreID(), e.EventID, e.Method, e.RegionID, e.WeekStart.UTC(),
 			e.ForecastUnits, e.ActualUnits, e.AbsErrorUnits, e.ItemCount, e.OccurredAt)
+		return err
+	case report.KindSellerItemCoverChanged:
+		_, err := tx.Exec(ctx, insertCoverSQL, e.EventID, e.SellerID, e.CatalogItemID, e.Low, e.CoverBackDays, e.CoverFwdDays,
+			e.ForwardBasis, e.ThresholdDays, e.OccurredAt)
 		return err
 	default:
 		return fmt.Errorf("%w %q", errUnknownKind, e.Kind)

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/claudioed/seller-inbound/internal/adapters/kafka/cloudevents"
+	"github.com/claudioed/seller-inbound/internal/domain/cover"
 	"github.com/claudioed/seller-inbound/internal/domain/fastassortment"
 	"github.com/claudioed/seller-inbound/internal/domain/forecast"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundplan"
@@ -139,6 +140,11 @@ func TestEncoder_GoldenWireFormatOfEveryPublishedEvent(t *testing.T) {
 			"demandforecast", "DemandForecastScored", "seasonal-calendar-v1:reg-east:2026-12-14", "analytics", TopicAnalytics,
 			`{"method":"seasonal-calendar-v1","regionId":"reg-east","weekStart":"2026-12-14","forecastUnits":10,"actualUnits":12,` +
 				`"absErrorUnits":2,"itemCount":1,"scoredAt":"2026-10-24T13:00:00Z"}`},
+		{cover.NewChanged(cover.State{SellerID: "S-1", CatalogItemID: "item-1", Low: true, CoverBackDays: 20, CoverFwdDays: 9.33,
+			ForwardBasis: cover.BasisForecast, AssessedAt: t0}, 28),
+			"seller", "SellerItemCoverChanged", "S-1", "analytics", TopicAnalytics,
+			`{"sellerId":"S-1","catalogItemId":"item-1","low":true,"coverBackDays":20,"coverForwardDays":9.33,` +
+				`"forwardBasis":"FORECAST","thresholdDays":28,"assessedAt":"2026-10-24T13:00:00Z"}`},
 	}
 	for _, c := range cases {
 		msgs, err := encoder().Encode(c.ev)

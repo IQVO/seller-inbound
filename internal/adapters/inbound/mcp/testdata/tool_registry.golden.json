@@ -478,6 +478,9 @@
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
+        "assessedItems": {
+          "type": "integer"
+        },
         "cartonsReceived": {
           "type": "integer"
         },
@@ -497,6 +500,15 @@
           "type": "object"
         },
         "discrepancyRatePerShipment": {
+          "type": [
+            "null",
+            "number"
+          ]
+        },
+        "lowCoverItems": {
+          "type": "integer"
+        },
+        "lowCoverShare": {
           "type": [
             "null",
             "number"
@@ -534,7 +546,9 @@
         "cartonsReceived",
         "discrepanciesByKind",
         "complianceViolations",
-        "complianceTier"
+        "complianceTier",
+        "assessedItems",
+        "lowCoverItems"
       ],
       "type": "object"
     }

@@ -28,6 +28,8 @@ const (
 	KindInboundShipmentReceived Kind = "InboundShipmentReceived"
 	// KindDemandForecastScored is on retailnetwork.seller-inbound.analytics (ADR 0019).
 	KindDemandForecastScored Kind = "DemandForecastScored"
+	// KindSellerItemCoverChanged is on retailnetwork.seller-inbound.analytics (ADR 0021).
+	KindSellerItemCoverChanged Kind = "SellerItemCoverChanged"
 )
 
 // ReceivedLine is one item of an InboundShipmentReceived `received` array: the
@@ -76,6 +78,15 @@ type Event struct {
 	ActualUnits   int
 	AbsErrorUnits int
 	ItemCount     int
+
+	// SellerItemCoverChanged (ADR 0021): the state of one (seller, item) after
+	// the change; SellerID and CatalogItemID name it, OccurredAt is the
+	// assessment instant.
+	Low           bool
+	CoverBackDays float64
+	CoverFwdDays  float64
+	ForwardBasis  string
+	ThresholdDays int
 }
 
 // Projection is the WRITER port: Apply records the event id and projects the
@@ -113,6 +124,11 @@ type Reader interface {
 	// were followed, within PlacementHitDays() days, by a receipt of the same
 	// seller with a received line of the same item at a node they named.
 	PlacementWeeks(ctx context.Context, r Range) ([]WeekPlacement, error)
+	// CoverDays answers, per UTC day that has a SellerItemCoverChanged event in
+	// the range, how many (seller, item) pairs are assessed and how many of them
+	// are low, taking the LATEST event of each pair up to the end of that day
+	// (a pair last changed before the range still counts), ordered by day.
+	CoverDays(ctx context.Context, r Range) ([]DayCover, error)
 	// LastEventAt is the CloudEvents time of the newest event the projection
 	// applied (nil while it applied none): the basis of the freshness lag.
 	LastEventAt(ctx context.Context) (*time.Time, error)
@@ -146,4 +162,12 @@ type DayLatency struct {
 	Samples int
 	P50     float64
 	P95     float64
+}
+
+// DayCover is what the store counts for one UTC day (ADR 0021): the pairs whose
+// latest state at the end of the day is assessed, and the low ones.
+type DayCover struct {
+	Day      time.Time
+	Assessed int
+	Low      int
 }
