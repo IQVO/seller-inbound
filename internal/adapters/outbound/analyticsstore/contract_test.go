@@ -29,6 +29,10 @@ func runContract(t *testing.T, newStore func(t *testing.T) store) {
 	t.Run("advisory-to-receipt per day", func(t *testing.T) { contractLatency(t, newStore(t)) })
 	t.Run("the freshness basis is the newest CloudEvents time", func(t *testing.T) { contractLastEvent(t, newStore(t)) })
 	t.Run("an invalid fact is rejected and leaves nothing", func(t *testing.T) { contractRejected(t, newStore(t)) })
+	t.Run("forecast scores per week and region", func(t *testing.T) { contractForecastScores(t, newStore(t)) })
+	t.Run("a repeated score id is one fact", func(t *testing.T) { contractScoreReplay(t, newStore(t)) })
+	t.Run("placement hits per week", func(t *testing.T) { contractPlacementHits(t, newStore(t)) })
+	t.Run("an invalid score is rejected", func(t *testing.T) { contractForecastRejected(t, newStore(t)) })
 }
 
 var (

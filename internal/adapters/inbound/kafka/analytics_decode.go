@@ -16,6 +16,7 @@ const (
 	entityInboundShipment = "inboundshipment"
 	entityPlacementPlan   = "placementplan"
 	entitySeller          = "seller"
+	entityDemandForecast  = "demandforecast"
 )
 
 // projectedKinds maps the FULL CloudEvents type of each projected event
@@ -25,6 +26,7 @@ func projectedKinds() map[string]report.Kind {
 		cloudevents.Type(entityInboundPlan, string(report.KindInboundPlanConfirmed)):        report.KindInboundPlanConfirmed,
 		cloudevents.Type(entityPlacementPlan, string(report.KindPlacementPlanSuggested)):    report.KindPlacementPlanSuggested,
 		cloudevents.Type(entityInboundShipment, string(report.KindInboundShipmentReceived)): report.KindInboundShipmentReceived,
+		cloudevents.Type(entityDemandForecast, string(report.KindDemandForecastScored)):     report.KindDemandForecastScored,
 	}
 }
 
@@ -49,6 +51,13 @@ type receivedLineData struct {
 	QtyEaches     int    `json:"qtyEaches"`
 }
 
+// suggestionData is one item of PlacementPlanSuggested.suggestions.
+type suggestionData struct {
+	NodeID         string `json:"nodeId"`
+	RegionID       string `json:"regionId"`
+	SuggestedUnits int    `json:"suggestedUnits"`
+}
+
 // analyticsData is the union of the payload fields the projection reads,
 // hand-mirrored from apis/asyncapi.yaml (never imported from the encoder).
 // Unknown fields are ignored; an absent timestamp stays zero.
@@ -61,6 +70,18 @@ type analyticsData struct {
 	CreatedAt     time.Time          `json:"createdAt"`
 	ReceivedAt    time.Time          `json:"receivedAt"`
 	Received      []receivedLineData `json:"received"`
+	NodeID        string             `json:"nodeId"`
+	Suggestions   []suggestionData   `json:"suggestions"`
+
+	// DemandForecastScored (ADR 0019).
+	Method        string    `json:"method"`
+	RegionID      string    `json:"regionId"`
+	WeekStart     string    `json:"weekStart"`
+	ForecastUnits int       `json:"forecastUnits"`
+	ActualUnits   int       `json:"actualUnits"`
+	AbsErrorUnits int       `json:"absErrorUnits"`
+	ItemCount     int       `json:"itemCount"`
+	ScoredAt      time.Time `json:"scoredAt"`
 }
 
 // toEvent decodes and validates a CloudEvent of a projected kind. Every error
@@ -70,13 +91,19 @@ func toEvent(kind report.Kind, evt ce.Event) (report.Event, error) {
 	if err := evt.DataAs(&d); err != nil {
 		return report.Event{}, fmt.Errorf("decode %s %s data: %w", kind, evt.ID(), err)
 	}
+	if kind == report.KindDemandForecastScored {
+		return toScoredEvent(d, evt)
+	}
 	subjectOf, occurredAt := d.aggregate(kind)
 	if subjectOf == "" || subjectOf != evt.Subject() {
 		return report.Event{}, fmt.Errorf("%s %s: the aggregate id %q does not match the subject %q", kind, evt.ID(), subjectOf, evt.Subject())
 	}
 	e := report.Event{
 		Kind: kind, EventID: evt.ID(), At: evt.Time().UTC(), SubjectID: subjectOf, SellerID: d.SellerID,
-		OccurredAt: occurredAt.UTC(), CatalogItemID: d.CatalogItemID,
+		OccurredAt: occurredAt.UTC(), CatalogItemID: d.CatalogItemID, NodeID: d.NodeID,
+	}
+	for _, n := range d.Suggestions {
+		e.Nodes = append(e.Nodes, report.AdvisoryNode{NodeID: n.NodeID, RegionID: n.RegionID, SuggestedUnits: n.SuggestedUnits})
 	}
 	for _, l := range d.Received {
 		e.Lines = append(e.Lines, report.ReceivedLine{GTIN: l.GTIN, CatalogItemID: l.CatalogItemID, QtyEaches: l.QtyEaches})
@@ -99,4 +126,24 @@ func (d analyticsData) aggregate(kind report.Kind) (id string, at time.Time) {
 	default:
 		return d.ShipmentID, d.ReceivedAt
 	}
+}
+
+// toScoredEvent decodes a DemandForecastScored: it has no seller, its week is
+// a plain date, and its subject must be the score id the payload derives.
+func toScoredEvent(d analyticsData, evt ce.Event) (report.Event, error) {
+	week, err := time.Parse("2006-01-02", d.WeekStart)
+	if err != nil {
+		return report.Event{}, fmt.Errorf("%s %s: weekStart %q is not a date (YYYY-MM-DD)", report.KindDemandForecastScored, evt.ID(), d.WeekStart)
+	}
+	e := report.Event{Kind: report.KindDemandForecastScored, EventID: evt.ID(), At: evt.Time().UTC(), OccurredAt: d.ScoredAt.UTC(),
+		Method: d.Method, RegionID: d.RegionID, WeekStart: week, ForecastUnits: d.ForecastUnits, ActualUnits: d.ActualUnits,
+		AbsErrorUnits: d.AbsErrorUnits, ItemCount: d.ItemCount}
+	e.SubjectID = e.ScoreID()
+	if e.SubjectID != evt.Subject() {
+		return report.Event{}, fmt.Errorf("%s %s: the score id %q does not match the subject %q", report.KindDemandForecastScored, evt.ID(), e.SubjectID, evt.Subject())
+	}
+	if err := e.Validate(); err != nil {
+		return report.Event{}, err
+	}
+	return e, nil
 }

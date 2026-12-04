@@ -14,11 +14,11 @@ import (
 	"time"
 )
 
-// Kind is which of the three projected events a fact came from. The names are
+// Kind is which of the four projected events a fact came from. The names are
 // the CloudEvents event names (the last segment of `type`).
 type Kind string
 
-// The three projected events of this context's two topics.
+// The four projected events of this context's two topics.
 const (
 	// KindInboundPlanConfirmed is on retailnetwork.seller-inbound.analytics.
 	KindInboundPlanConfirmed Kind = "InboundPlanConfirmed"
@@ -26,6 +26,8 @@ const (
 	KindPlacementPlanSuggested Kind = "PlacementPlanSuggested"
 	// KindInboundShipmentReceived is on retailnetwork.seller-inbound.events.
 	KindInboundShipmentReceived Kind = "InboundShipmentReceived"
+	// KindDemandForecastScored is on retailnetwork.seller-inbound.analytics (ADR 0019).
+	KindDemandForecastScored Kind = "DemandForecastScored"
 )
 
 // ReceivedLine is one item of an InboundShipmentReceived `received` array: the
@@ -58,6 +60,22 @@ type Event struct {
 	// InboundShipmentReceived: the stock received per item. Empty for a receipt
 	// published before ADR 0014 (it has no `received`) or one where nothing counts.
 	Lines []ReceivedLine
+	// NodeID is the node that received the shipment (InboundShipmentReceived).
+	NodeID string
+
+	// PlacementPlanSuggested: the nodes the advisory named; empty for an
+	// advisory with no suggestion (ADR 0019 hit rate).
+	Nodes []AdvisoryNode
+
+	// DemandForecastScored (ADR 0019): the score of one (method, region, week).
+	// It has no seller; its SubjectID is the ScoreID.
+	Method        string
+	RegionID      string
+	WeekStart     time.Time
+	ForecastUnits int
+	ActualUnits   int
+	AbsErrorUnits int
+	ItemCount     int
 }
 
 // Projection is the WRITER port: Apply records the event id and projects the
@@ -87,6 +105,14 @@ type Reader interface {
 	// the latest preceding placement advisory of the same seller and item to
 	// a received line of that item.
 	AdvisoryToReceipt(ctx context.Context, r Range) ([]DayLatency, error)
+	// ForecastScores answers the scores of ForecastMethod() for the weeks whose
+	// Monday is in [r.From, r.To), ordered by week then region (ADR 0019).
+	ForecastScores(ctx context.Context, r Range) ([]WeekRegionScore, error)
+	// PlacementWeeks answers, per UTC week of the advisories created in the
+	// range, the advisories that named at least one node and how many of them
+	// were followed, within PlacementHitDays() days, by a receipt of the same
+	// seller with a received line of the same item at a node they named.
+	PlacementWeeks(ctx context.Context, r Range) ([]WeekPlacement, error)
 	// LastEventAt is the CloudEvents time of the newest event the projection
 	// applied (nil while it applied none): the basis of the freshness lag.
 	LastEventAt(ctx context.Context) (*time.Time, error)
