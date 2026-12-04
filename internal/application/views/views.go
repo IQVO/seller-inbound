@@ -225,3 +225,45 @@ type ForecastRefresh struct {
 	Rows   int
 	Scores int
 }
+
+// FastAssortmentItem is one advised item of a fast node (ADR 0020).
+type FastAssortmentItem struct {
+	Rank            int
+	CatalogItemID   string
+	CoverUnits      int
+	FootprintDm3    int
+	CompletedOrders int
+	Score           int
+}
+
+// FastAssortmentPlan is the advised fast assortment of one node.
+type FastAssortmentPlan struct {
+	PlanID             string
+	NodeID             string
+	RegionID           string
+	Method             string
+	Basis              string
+	VolumeDm3          int
+	CoverDays          int
+	Items              []FastAssortmentItem
+	UnknownVolumeItems int
+	SpreadOrders       int
+	State              string
+	CreatedAt          time.Time
+	SupersededAt       time.Time
+}
+
+// FastAssortmentCoverage is the measure of a plan over a window. The rates are
+// nil when their denominator is zero.
+type FastAssortmentCoverage struct {
+	PlanID                  string
+	NodeID                  string
+	From                    time.Time
+	To                      time.Time
+	AdvisedUnitsAtNode      int
+	AdvisedUnitsInRegion    int
+	OrdersWholeInPlan       int
+	OrdersWholeInPlanAtNode int
+	HitRate                 *float64
+	CompletedOrderShare     *float64
+}

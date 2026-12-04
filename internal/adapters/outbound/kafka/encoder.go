@@ -8,6 +8,7 @@ import (
 
 	"github.com/claudioed/seller-inbound/internal/adapters/kafka/cloudevents"
 	"github.com/claudioed/seller-inbound/internal/application/outbox"
+	"github.com/claudioed/seller-inbound/internal/domain/fastassortment"
 	"github.com/claudioed/seller-inbound/internal/domain/forecast"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundplan"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundshipment"
@@ -229,7 +230,7 @@ func (e *Encoder) Encode(events ...shared.Event) ([]outbox.Message, error) {
 func streamFor(ev shared.Event) (stream, topic string) {
 	switch ev.(type) {
 	case inboundshipment.InboundShipmentLabelled, inboundshipment.InboundShipmentShipped, inboundshipment.InboundShipmentReceived,
-		placementplan.PlacementPlanSuggested, seller.SellerSuspended, seller.SellerReinstated:
+		placementplan.PlacementPlanSuggested, fastassortment.FastAssortmentSuggested, seller.SellerSuspended, seller.SellerReinstated:
 		return cloudevents.StreamEvents, TopicEvents
 	default:
 		return cloudevents.StreamAnalytics, TopicAnalytics
@@ -274,6 +275,8 @@ func payloadFor(ev shared.Event) (any, error) {
 		return placementPayload(e), nil
 	case forecast.DemandForecastScored:
 		return forecastPayload(e), nil
+	case fastassortment.FastAssortmentSuggested:
+		return fastAssortmentPayload(e), nil
 	default:
 		return shipmentPayload(ev)
 	}

@@ -17,6 +17,7 @@ const (
 	entityPlacementPlan   = "placementplan"
 	entitySeller          = "seller"
 	entityDemandForecast  = "demandforecast"
+	entityFastAssortment  = "fastassortmentplan"
 )
 
 // projectedKinds maps the FULL CloudEvents type of each projected event
@@ -41,6 +42,7 @@ func acknowledgedTypes() map[string]bool {
 		cloudevents.Type(entitySeller, "SellerSuspended"):                     true,
 		cloudevents.Type(entitySeller, "SellerReinstated"):                    true,
 		cloudevents.Type(entitySeller, "SellerComplianceViolationRecorded"):   true,
+		cloudevents.Type(entityFastAssortment, "FastAssortmentSuggested"):     true,
 	}
 }
 

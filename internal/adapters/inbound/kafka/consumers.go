@@ -69,13 +69,16 @@ type wireInboundLimits struct {
 	} `json:"maxCartonDimsMm"`
 	AcceptsPallets   *bool `json:"acceptsPallets"`
 	RequiresSscc     *bool `json:"requiresSscc"`
-	MonthlyVolumeDm3 int   `json:"monthlyVolumeDm3"` // node-topology ADR 0016 (wave 4); 0/absent = undeclared
+	MonthlyVolumeDm3 int   `json:"monthlyVolumeDm3"` // node-topology ADR 0019; 0/absent = undeclared
 }
 
 type profileDeclaredData struct {
 	NodeID          string             `json:"nodeId"`
 	ProfileRevision int                `json:"profileRevision"`
 	Inbound         *wireInboundLimits `json:"inbound"`
+	// FastAssortmentVolumeDm3 is node-topology's optional, additive
+	// fastAssortmentVolumeDm3 (ADR 0020); absent = 0 = not a fast node.
+	FastAssortmentVolumeDm3 int `json:"fastAssortmentVolumeDm3"`
 }
 
 type packagingDeclaredData struct {
@@ -111,26 +114,6 @@ type receiptSubmittedData struct {
 	NodeID     string              `json:"nodeId"`
 	ReceivedAt time.Time           `json:"receivedAt"`
 	Cartons    []receiptCartonData `json:"cartons"`
-}
-
-type releaseLineData struct {
-	CatalogItemID string `json:"catalogItemId"`
-	ListingID     string `json:"listingId"`
-	Quantity      int    `json:"quantity"`
-}
-
-type releasedToNodeData struct {
-	AssignmentID string            `json:"assignmentId"`
-	GroupNo      int               `json:"groupNo"`
-	NodeID       string            `json:"nodeId"`
-	Lines        []releaseLineData `json:"lines"`
-	// ReleasedAt is not on the producer's payload; the envelope time is the
-	// release instant this context relies on.
-}
-
-type fulfilCancelledData struct {
-	AssignmentID string `json:"assignmentId"`
-	GroupNo      int    `json:"groupNo"`
 }
 
 type listingAvailabilityData struct {
@@ -182,7 +165,8 @@ func NodeHandlers(svc *usecases.Service) map[string]HandlerFunc {
 				return err
 			}
 			return permanent(svc.ApplyNodeProfileDeclared(ctx, e.ID(),
-				requests.NodeProfileDeclared{NodeID: d.NodeID, ProfileRevision: d.ProfileRevision, Inbound: inboundRequest(d.Inbound)}))
+				requests.NodeProfileDeclared{NodeID: d.NodeID, ProfileRevision: d.ProfileRevision, Inbound: inboundRequest(d.Inbound),
+					FastAssortmentVolumeDm3: d.FastAssortmentVolumeDm3}))
 		},
 		TypeNodeActivated: lifecycle(svc.ApplyNodeActivated),
 		TypeNodeSuspended: lifecycle(svc.ApplyNodeSuspended),
@@ -259,34 +243,6 @@ func ReceiptHandlers(svc *usecases.Service, logger *slog.Logger) map[string]Hand
 	}
 }
 
-// SourcingHandlers maps order-sourcing's release and cancel events to the
-// demand half of DemandHeatView (ADR 0012). The release instant is the
-// CloudEvents time (the payload carries none).
-func SourcingHandlers(svc *usecases.Service) map[string]HandlerFunc {
-	return map[string]HandlerFunc{
-		TypeReleasedToNode: func(ctx context.Context, e ce.Event) error {
-			d, err := decodeData[releasedToNodeData](e)
-			if err != nil {
-				return err
-			}
-			in := requests.FulfillmentReleased{AssignmentID: d.AssignmentID, GroupNo: d.GroupNo,
-				NodeID: d.NodeID, ReleasedAt: e.Time()}
-			for i, l := range d.Lines {
-				in.Lines = append(in.Lines, requests.ReleaseLine{LineNo: i + 1, CatalogItemID: l.CatalogItemID, Quantity: l.Quantity})
-			}
-			return permanent(svc.ApplyFulfillmentReleased(ctx, e.ID(), in))
-		},
-		TypeFulfilCancelled: func(ctx context.Context, e ce.Event) error {
-			d, err := decodeData[fulfilCancelledData](e)
-			if err != nil {
-				return err
-			}
-			return permanent(svc.ApplyFulfillmentCancelled(ctx, e.ID(),
-				requests.FulfillmentCancelled{AssignmentID: d.AssignmentID, GroupNo: d.GroupNo}))
-		},
-	}
-}
-
 // NewNodeConsumer reads node-topology's topic under groupID (NODE_CONSUMER_GROUP).
 func NewNodeConsumer(brokers []string, groupID string, svc *usecases.Service, logger *slog.Logger) *Consumer {
 	return newConsumer("node consumer", brokers, NodeTopology, groupID, NodeHandlers(svc), logger)
@@ -300,9 +256,4 @@ func NewCatalogConsumer(brokers []string, groupID string, svc *usecases.Service,
 // NewReceiptConsumer reads vendor-connectivity's topic under groupID (RECEIPT_CONSUMER_GROUP).
 func NewReceiptConsumer(brokers []string, groupID string, svc *usecases.Service, logger *slog.Logger) *Consumer {
 	return newConsumer("receipt consumer", brokers, VendorConnectivity, groupID, ReceiptHandlers(svc, logger), logger)
-}
-
-// NewSourcingConsumer reads order-sourcing's topic under groupID (SOURCING_CONSUMER_GROUP, ADR 0012).
-func NewSourcingConsumer(brokers []string, groupID string, svc *usecases.Service, logger *slog.Logger) *Consumer {
-	return newConsumer("sourcing consumer", brokers, OrderSourcing, groupID, SourcingHandlers(svc), logger)
 }
