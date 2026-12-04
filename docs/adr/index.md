@@ -32,3 +32,4 @@ The *Status* column is copied from each ADR's own `## Status` section.
 | [0016](./0016-start-the-order-sourcing-consumer.md) | Start the order-sourcing consumer | Accepted (2026-11-14) |
 | [0017](./0017-analytics-read-side.md) | Analytics read side (projector and reports) | Accepted (2026-11-17) |
 | [0018](./0018-every-problem-type-has-a-replay-class.md) | Every problem type has a replay class; a retryable refusal is not stored | Accepted (2026-11-20) |
+| [0019](./0019-demand-forecast-and-the-event-calendar.md) | Demand forecast and the event calendar | Proposed (2026-12-04); amends 0012 and 0017 |
