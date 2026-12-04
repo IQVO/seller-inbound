@@ -185,3 +185,27 @@ func TestReceiptHandlersMapTheWirePayload(t *testing.T) {
 		t.Fatal("an unknown shipment must not be silently acknowledged")
 	}
 }
+
+// ADR 0024: the subtype rides NodeRegistered; RESERVE excludes the node from
+// placement and a subtype this context never heard of decodes and stays a candidate.
+func TestNodeRegisteredSubtypeIsDecodedTolerantly(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	c := f.nodes()
+	for _, d := range []struct{ id, subtype string }{{"n-r", "RESERVE"}, {"n-x", "FUTURE_KIND"}, {"n-0", ""}} {
+		for _, msg := range [][]byte{
+			event("r-"+d.id, kafkaconsumer.TypeNodeRegistered, d.id, m{"nodeId": d.id, "nodeType": "FULFILLMENT_CENTER", "subtype": d.subtype, "operator": "VENDOR", "regionId": "reg-1"}),
+			event("a-"+d.id, kafkaconsumer.TypeNodeActivated, d.id, m{"nodeId": d.id}),
+		} {
+			if err := c.HandleMessage(ctx, msg); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for id, want := range map[string]bool{"n-r": false, "n-x": true, "n-0": true} {
+		n, err := f.store.Nodes().Get(ctx, id)
+		if err != nil || n.IsPlacementCandidate() != want || n.Subtype != map[string]string{"n-r": "RESERVE", "n-x": "FUTURE_KIND", "n-0": ""}[id] {
+			t.Fatalf("%s = %+v %v, candidate want %v", id, n, err, want)
+		}
+	}
+}

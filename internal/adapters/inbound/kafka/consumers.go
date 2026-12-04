@@ -52,6 +52,8 @@ const (
 type nodeRegisteredData struct {
 	NodeID   string `json:"nodeId"`
 	NodeType string `json:"nodeType"`
+	// Subtype is node-topology's optional subtype (ADR 0024); an unknown value is carried, not refused.
+	Subtype  string `json:"subtype"`
 	Operator string `json:"operator"`
 	RegionID string `json:"regionId"`
 }
@@ -158,7 +160,7 @@ func NodeHandlers(svc *usecases.Service) map[string]HandlerFunc {
 				return err
 			}
 			return permanent(svc.ApplyNodeRegistered(ctx, e.ID(), requests.NodeRegistered{
-				NodeID: d.NodeID, NodeType: d.NodeType, Operator: d.Operator, RegionID: d.RegionID,
+				NodeID: d.NodeID, NodeType: d.NodeType, Subtype: d.Subtype, Operator: d.Operator, RegionID: d.RegionID,
 			}))
 		},
 		TypeProfileDeclared: func(ctx context.Context, e ce.Event) error {

@@ -291,3 +291,23 @@ func TestAChosenPlanConfirmsThroughTheNormalDoor(t *testing.T) {
 		t.Fatalf("last event = %#v", evs[len(evs)-1])
 	}
 }
+
+// ADR 0024: BEST_SINGLE never offers a RESERVE fulfilment centre.
+func TestBestSingleNeverOffersAReserveNode(t *testing.T) {
+	e := optionsEnv(t, 1000)
+	ctx := context.Background()
+	must(t, e.svc.ApplyNodeRegistered(ctx, "ev-reg-fc-r", requests.NodeRegistered{NodeID: "fc-r", NodeType: "FULFILLMENT_CENTER",
+		Subtype: "RESERVE", Operator: "VENDOR", RegionID: "reg-east"}))
+	must(t, e.svc.ApplyNodeProfileDeclared(ctx, "ev-prof-fc-r", requests.NodeProfileDeclared{NodeID: "fc-r", ProfileRevision: 1,
+		Inbound: &requests.NodeInbound{MonthlyVolumeDm3: 9000}}))
+	must(t, e.svc.ApplyNodeActivated(ctx, "ev-act-fc-r", requests.NodeLifecycle{NodeID: "fc-r"}))
+	availability(t, e, "lst-r", "item-1", "fc-r", 1, t0.Add(-time.Hour))
+	p := optPlan(t, e, "ixd-1", "")
+	v, err := e.svc.GetPlacementOptions(ctx, p.PlanID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"OPTIMIZED_SPLIT:ixd-1", "BEST_SINGLE:fc-a", "CURRENT"}; !reflect.DeepEqual(optionIDs(v), want) {
+		t.Fatalf("options = %v, want the unchanged %v", optionIDs(v), want)
+	}
+}

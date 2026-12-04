@@ -80,7 +80,7 @@ func limitsScan(row pgx.Row) (network.Node, error) {
 		raw              []byte
 		monthlyVolumeDm3 *int
 	)
-	err := row.Scan(&n.ID, &n.Type, &status, &n.Operator, &n.RegionID, &n.ProfileRevision, &raw, &monthlyVolumeDm3, &n.FastAssortmentVolumeDm3)
+	err := row.Scan(&n.ID, &n.Type, &status, &n.Operator, &n.RegionID, &n.Subtype, &n.ProfileRevision, &raw, &monthlyVolumeDm3, &n.FastAssortmentVolumeDm3)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return network.Node{}, ports.ErrNotFound
 	}
@@ -109,7 +109,7 @@ func limitsScan(row pgx.Row) (network.Node, error) {
 	return n, nil
 }
 
-const nodeViewColumns = `node_id, node_type, status, operator, region_id, profile_revision, inbound_limits, monthly_volume_dm3, fast_assortment_volume_dm3`
+const nodeViewColumns = `node_id, node_type, status, operator, region_id, subtype, profile_revision, inbound_limits, monthly_volume_dm3, fast_assortment_volume_dm3`
 
 // Get returns the node or ports.ErrNotFound.
 func (r *NodeViewRepo) Get(ctx context.Context, nodeID string) (network.Node, error) {
@@ -136,13 +136,13 @@ func (r *NodeViewRepo) Save(ctx context.Context, n network.Node) error {
 		}
 	}
 	_, err := queryFor(ctx, r.pool).Exec(ctx, `
-		INSERT INTO node_inbound_views (node_id, node_type, status, operator, region_id, profile_revision, inbound_limits, monthly_volume_dm3, fast_assortment_volume_dm3) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		INSERT INTO node_inbound_views (node_id, node_type, status, operator, region_id, subtype, profile_revision, inbound_limits, monthly_volume_dm3, fast_assortment_volume_dm3) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		ON CONFLICT (node_id) DO UPDATE SET node_type = EXCLUDED.node_type, status = EXCLUDED.status,
-			operator = EXCLUDED.operator, region_id = EXCLUDED.region_id,
+			operator = EXCLUDED.operator, region_id = EXCLUDED.region_id, subtype = EXCLUDED.subtype,
 			profile_revision = EXCLUDED.profile_revision, inbound_limits = EXCLUDED.inbound_limits,
 			monthly_volume_dm3 = EXCLUDED.monthly_volume_dm3,
 			fast_assortment_volume_dm3 = EXCLUDED.fast_assortment_volume_dm3`,
-		n.ID, n.Type, string(n.Status), n.Operator, n.RegionID, n.ProfileRevision, raw, monthly, n.FastAssortmentVolumeDm3)
+		n.ID, n.Type, string(n.Status), n.Operator, n.RegionID, n.Subtype, n.ProfileRevision, raw, monthly, n.FastAssortmentVolumeDm3)
 	return err
 }
 
@@ -187,7 +187,7 @@ func (r *NodeViewRepo) fulfillmentCenters(ctx context.Context, extra, arg string
 	rows, err := queryFor(ctx, r.pool).Query(ctx, `
 		SELECT `+nodeViewColumns+`
 		FROM node_inbound_views
-		WHERE node_type = $1 AND status = $3 `+extra+`
+		WHERE node_type = $1 AND status = $3 AND subtype <> 'RESERVE' `+extra+`
 		ORDER BY node_id`, network.TypeFulfillmentCenter, arg, network.NodeActive)
 	if err != nil {
 		return nil, err

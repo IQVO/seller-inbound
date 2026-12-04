@@ -113,3 +113,33 @@ func TestNetworkSplitNeedsACentreInTheRegion(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// ADR 0024: a RESERVE fulfilment centre of the region is not a recipient of
+// the capacity-split-v1 redistribution.
+func TestReserveNodeGetsNoRedistribution(t *testing.T) {
+	e := splitEnv(t)
+	ctx := context.Background()
+	must(t, e.svc.ApplyNodeRegistered(ctx, "ev-reg-fc-r", requests.NodeRegistered{NodeID: "fc-r", NodeType: "FULFILLMENT_CENTER",
+		Subtype: "RESERVE", Operator: "VENDOR", RegionID: "reg-1"}))
+	must(t, e.svc.ApplyNodeProfileDeclared(ctx, "ev-prof-fc-r", requests.NodeProfileDeclared{NodeID: "fc-r", ProfileRevision: 1,
+		Inbound: &requests.NodeInbound{MonthlyVolumeDm3: 9000}}))
+	must(t, e.svc.ApplyNodeActivated(ctx, "ev-act-fc-r", requests.NodeLifecycle{NodeID: "fc-r"}))
+	v, err := splitPlan(t, e, "ixd-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantRedistribution(t, v) // the 20/60 golden over fc-a and fc-b only
+}
+
+// A region whose only fulfilment centre is a RESERVE one cannot split.
+func TestRegionWithOnlyAReserveNodeCannotSplit(t *testing.T) {
+	e := newEnv(t)
+	volumeNode(t, e, "ixd-1", "INBOUND_CROSS_DOCK", "reg-1", 1000)
+	ctx := context.Background()
+	must(t, e.svc.ApplyNodeRegistered(ctx, "ev-reg-fc-r", requests.NodeRegistered{NodeID: "fc-r", NodeType: "FULFILLMENT_CENTER",
+		Subtype: "RESERVE", Operator: "VENDOR", RegionID: "reg-1"}))
+	must(t, e.svc.ApplyNodeActivated(ctx, "ev-act-fc-r", requests.NodeLifecycle{NodeID: "fc-r"}))
+	if _, err := splitPlan(t, e, "ixd-1"); !errors.Is(err, capacity.ErrNetworkSplitUnavailable) {
+		t.Fatalf("err = %v, want network-split unavailable", err)
+	}
+}

@@ -61,8 +61,12 @@ type Node struct {
 	// Operator is who runs the building (NETWORK or VENDOR), and RegionID the
 	// node-topology region the building sits in: both declared once at
 	// registration and kept for the placement advisory (ADR 0012).
-	Operator        string
-	RegionID        string
+	Operator string
+	RegionID string
+	// Subtype is the node-topology subtype declared at registration (ADR 0024):
+	// kept as the producer sent it, "" when none. Only RESERVE is acted on; an
+	// unknown value is carried and ignored.
+	Subtype         string
 	Limits          *InboundLimits
 	ProfileRevision int
 	// FastAssortmentVolumeDm3 is the volume (dm3) the node declared for its
@@ -88,6 +92,13 @@ func (n Node) CanReceive() error {
 // The registration is the only carrier of the region and the operator; a
 // re-registration of a known node refreshes them.
 func (n Node) Registered(id, nodeType, operator, regionID string) (Node, error) {
+	return n.RegisteredAs(id, nodeType, "", operator, regionID)
+}
+
+// RegisteredAs is Registered for a registration that carries the node-topology
+// subtype (ADR 0024). The subtype is fixed at registration, so an empty one on
+// a re-registration keeps the subtype already held.
+func (n Node) RegisteredAs(id, nodeType, subtype, operator, regionID string) (Node, error) {
 	if !shared.ValidID(id) {
 		return Node{}, shared.Invalid("nodeId must be a valid id")
 	}
@@ -99,6 +110,9 @@ func (n Node) Registered(id, nodeType, operator, regionID string) (Node, error) 
 	}
 	out := n
 	out.ID, out.Type = id, nodeType
+	if subtype != "" {
+		out.Subtype = subtype
+	}
 	if operator != "" {
 		out.Operator = operator
 	}
