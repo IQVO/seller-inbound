@@ -25,6 +25,7 @@ Every Kafka message of the retail network is a CloudEvents 1.0 event in structur
 | `SellerOnboarded` | `seller` | `sellerId` | `retailnetwork.seller-inbound.analytics` |
 | `SellerItemCoverChanged` (ADR 0021) | `seller` | `sellerId` | `retailnetwork.seller-inbound.analytics` |
 | `InboundPlanConfirmed` | `inboundplan` | `planId` | `retailnetwork.seller-inbound.analytics` |
+| `InboundPlacementConfirmed` (ADR 0023) | `inboundplan` | `planId` | `retailnetwork.seller-inbound.analytics` |
 | `InboundDiscrepancyRecorded` | `inboundshipment` | `shipmentId` | `retailnetwork.seller-inbound.analytics` |
 | `SellerComplianceViolationRecorded` | `seller` | `sellerId` | `retailnetwork.seller-inbound.analytics` |
 | `DemandForecastScored` (ADR 0019) | `demandforecast` | `scoreId` | `retailnetwork.seller-inbound.analytics` |
@@ -34,6 +35,7 @@ type: com.retailnetwork.partner.seller-inbound.seller.SellerOnboarded stream: an
 type: com.retailnetwork.partner.seller-inbound.seller.SellerSuspended stream: events
 type: com.retailnetwork.partner.seller-inbound.seller.SellerReinstated stream: events
 type: com.retailnetwork.partner.seller-inbound.inboundplan.InboundPlanConfirmed stream: analytics
+type: com.retailnetwork.partner.seller-inbound.inboundplan.InboundPlacementConfirmed stream: analytics
 type: com.retailnetwork.partner.seller-inbound.inboundshipment.InboundShipmentLabelled stream: events
 type: com.retailnetwork.partner.seller-inbound.inboundshipment.InboundShipmentShipped stream: events
 type: com.retailnetwork.partner.seller-inbound.inboundshipment.InboundShipmentReceived stream: events
