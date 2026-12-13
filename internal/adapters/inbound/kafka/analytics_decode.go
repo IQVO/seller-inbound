@@ -37,14 +37,15 @@ func projectedKinds() map[string]report.Kind {
 // without a warning, because no report needs them (ADR 0017).
 func acknowledgedTypes() map[string]bool {
 	return map[string]bool{
-		cloudevents.Type(entityInboundShipment, "InboundShipmentLabelled"):    true,
-		cloudevents.Type(entityInboundShipment, "InboundShipmentShipped"):     true,
-		cloudevents.Type(entityInboundShipment, "InboundDiscrepancyRecorded"): true,
-		cloudevents.Type(entitySeller, "SellerOnboarded"):                     true,
-		cloudevents.Type(entitySeller, "SellerSuspended"):                     true,
-		cloudevents.Type(entitySeller, "SellerReinstated"):                    true,
-		cloudevents.Type(entitySeller, "SellerComplianceViolationRecorded"):   true,
-		cloudevents.Type(entityFastAssortment, "FastAssortmentSuggested"):     true,
+		cloudevents.Type(entityInboundShipment, "InboundShipmentLabelled"):       true,
+		cloudevents.Type(entityInboundShipment, "InboundShipmentShipped"):        true,
+		cloudevents.Type(entityInboundShipment, "InboundShipmentArrivalOverdue"): true,
+		cloudevents.Type(entityInboundShipment, "InboundDiscrepancyRecorded"):    true,
+		cloudevents.Type(entitySeller, "SellerOnboarded"):                        true,
+		cloudevents.Type(entitySeller, "SellerSuspended"):                        true,
+		cloudevents.Type(entitySeller, "SellerReinstated"):                       true,
+		cloudevents.Type(entitySeller, "SellerComplianceViolationRecorded"):      true,
+		cloudevents.Type(entityFastAssortment, "FastAssortmentSuggested"):        true,
 	}
 }
 

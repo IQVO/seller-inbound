@@ -64,7 +64,9 @@ type Shipment struct {
 	labelledAt time.Time
 	shippedAt  time.Time
 	receivedAt time.Time
-	version    int64
+	// arrivalOverdueAt is when the arrival was flagged overdue (ADR 0025).
+	arrivalOverdueAt time.Time
+	version          int64
 }
 
 // Snapshot is the persisted form of a shipment. Restore validates it.
@@ -81,7 +83,9 @@ type Snapshot struct {
 	LabelledAt time.Time
 	ShippedAt  time.Time
 	ReceivedAt time.Time
-	Version    int64
+	// ArrivalOverdueAt is optional: zero when the arrival was never overdue.
+	ArrivalOverdueAt time.Time
+	Version          int64
 }
 
 // NewShipment is the input of Create.
@@ -120,7 +124,7 @@ func build(s Snapshot) (*Shipment, error) {
 		id: s.ID, planID: s.PlanID, sellerID: s.SellerID, nodeID: s.NodeID, state: s.State,
 		cartons: cloneCartons(s.Cartons), unexpected: append([]string(nil), s.Unexpected...), discrepant: s.Discrepant,
 		createdAt: s.CreatedAt.UTC(), labelledAt: shared.UTC(s.LabelledAt), shippedAt: shared.UTC(s.ShippedAt),
-		receivedAt: shared.UTC(s.ReceivedAt), version: s.Version,
+		receivedAt: shared.UTC(s.ReceivedAt), arrivalOverdueAt: shared.UTC(s.ArrivalOverdueAt), version: s.Version,
 	}, nil
 }
 
@@ -145,6 +149,9 @@ func checkValues(s Snapshot) error {
 
 func checkState(s Snapshot) error {
 	if err := checkInstants(s); err != nil {
+		return err
+	}
+	if err := checkArrivalOverdue(s); err != nil {
 		return err
 	}
 	sealed := s.State != Draft
@@ -271,7 +278,8 @@ func (s *Shipment) QtyByItem() map[string]int { return s.qtyByItem() }
 func (s *Shipment) Snapshot() Snapshot {
 	return Snapshot{ID: s.id, PlanID: s.planID, SellerID: s.sellerID, NodeID: s.nodeID, State: s.state,
 		Cartons: cloneCartons(s.cartons), Unexpected: append([]string(nil), s.unexpected...), Discrepant: s.discrepant,
-		CreatedAt: s.createdAt, LabelledAt: s.labelledAt, ShippedAt: s.shippedAt, ReceivedAt: s.receivedAt, Version: s.version}
+		CreatedAt: s.createdAt, LabelledAt: s.labelledAt, ShippedAt: s.shippedAt, ReceivedAt: s.receivedAt,
+		ArrivalOverdueAt: s.arrivalOverdueAt, Version: s.version}
 }
 
 // ID returns the shipmentId.

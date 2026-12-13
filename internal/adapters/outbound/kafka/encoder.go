@@ -127,6 +127,17 @@ type shippedData struct {
 	ShippedAt  string `json:"shippedAt"`
 }
 
+// arrivalOverdueData is InboundShipmentArrivalOverdue.data (ADR 0025).
+type arrivalOverdueData struct {
+	ShipmentID string `json:"shipmentId"`
+	PlanID     string `json:"planId"`
+	SellerID   string `json:"sellerId"`
+	NodeID     string `json:"nodeId"`
+	ShippedAt  string `json:"shippedAt"`
+	ExpectedBy string `json:"expectedBy"`
+	DetectedAt string `json:"detectedAt"`
+}
+
 type receivedCartonData struct {
 	SSCC   string `json:"sscc"`
 	Status string `json:"status"`
@@ -228,9 +239,12 @@ func (e *Encoder) Encode(events ...shared.Event) ([]outbox.Message, error) {
 // an agreed consumer can subscribe later without a topic change.
 // SellerSuspended and SellerReinstated are integration facts for
 // offer-availability (ADR 0013) and leave ONLY through the events topic.
+// InboundShipmentArrivalOverdue is an exception fact for the network (ADR 0025)
+// and goes to the events topic too.
 func streamFor(ev shared.Event) (stream, topic string) {
 	switch ev.(type) {
 	case inboundshipment.InboundShipmentLabelled, inboundshipment.InboundShipmentShipped, inboundshipment.InboundShipmentReceived,
+		inboundshipment.InboundShipmentArrivalOverdue,
 		placementplan.PlacementPlanSuggested, fastassortment.FastAssortmentSuggested, seller.SellerSuspended, seller.SellerReinstated:
 		return cloudevents.StreamEvents, TopicEvents
 	default:
@@ -337,6 +351,9 @@ func shipmentPayload(ev shared.Event) (any, error) {
 		return shippedData{ShipmentID: string(e.ShipmentID), PlanID: e.PlanID, SellerID: e.SellerID, NodeID: e.NodeID, ShippedAt: ts(e.At)}, nil
 	case inboundshipment.InboundShipmentReceived:
 		return receivedPayload(e), nil
+	case inboundshipment.InboundShipmentArrivalOverdue:
+		return arrivalOverdueData{ShipmentID: string(e.ShipmentID), PlanID: e.PlanID, SellerID: e.SellerID, NodeID: e.NodeID,
+			ShippedAt: ts(e.ShippedAt), ExpectedBy: ts(e.ExpectedBy), DetectedAt: ts(e.At)}, nil
 	case inboundshipment.InboundDiscrepancyRecorded:
 		return discrepancyData{ShipmentID: string(e.ShipmentID), SellerID: e.SellerID, NodeID: e.NodeID, SSCC: e.SSCC, Kind: e.Kind,
 			Expected: e.Expected, Actual: e.Actual, RecordedAt: ts(e.At)}, nil
