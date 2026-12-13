@@ -46,6 +46,10 @@ type runtimeEnv struct {
 	// placementOptionsEnabled opens the placement options routes of an inbound
 	// plan (PLACEMENT_OPTIONS_ENABLED, ADR 0023).
 	placementOptionsEnabled bool
+	// arrivalGrace and overdueSweepInterval drive the overdue sweep
+	// (SHIPMENT_ARRIVAL_GRACE, SHIPMENT_OVERDUE_SWEEP_INTERVAL, ADR 0025).
+	arrivalGrace         time.Duration
+	overdueSweepInterval time.Duration
 }
 
 // loadRuntime validates the environment before anything is opened or bound.
@@ -71,6 +75,9 @@ func loadRuntime(env func(string) string) (runtimeEnv, error) {
 		return runtimeEnv{}, err
 	}
 	if err := loadFastAssortment(env, &rt); err != nil {
+		return runtimeEnv{}, err
+	}
+	if err := loadOverdue(env, &rt); err != nil {
 		return runtimeEnv{}, err
 	}
 	if err := loadCover(env, &rt); err != nil {

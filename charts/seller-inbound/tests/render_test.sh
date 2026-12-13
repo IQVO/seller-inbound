@@ -30,6 +30,7 @@ everything=(--set config.outboxRelayInterval=2s --set config.shutdownDrainDelay=
   --set-string config.forecastEnabled=true --set config.placementBasisDefault=demand-forecast-v1
   --set-string config.fastAssortmentEnabled=true --set-string config.fastAssortmentNodeVolumes=fc-a=5000
   --set-string config.coverEnabled=true --set-string config.lowCoverDays=14
+  --set-string config.shipmentArrivalGrace=72h --set-string config.shipmentOverdueSweepInterval=5m
   --set-string config.placementOptionsEnabled=true)
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
@@ -101,6 +102,15 @@ for kv in 'KAFKA_BROKERS=kafka.example.invalid:9092' 'EVENT_PUBLISHER=kafka' \
   'RECEIPT_CONSUMER_GROUP=seller-inbound-receipt' 'SOURCING_CONSUMER_GROUP=seller-inbound-sourcing' 'SSCC_COMPANY_PREFIX=0614141'; do
   [[ "$(env_value "$api_deployment" "${kv%%=*}")" == "${kv#*=}" ]] || fail "the api Deployment does not render $kv"
   grep -q "^  ${kv%%=*}: \"${kv#*=}\"" <<<"$configmap" || fail "the ConfigMap does not carry $kv"
+done
+# The overdue sweep settings are rendered at the binary defaults and follow the values (ADR 0025).
+for kv in SHIPMENT_ARRIVAL_GRACE=120h SHIPMENT_OVERDUE_SWEEP_INTERVAL=15m; do
+  [[ "$(env_value "$api_deployment" "${kv%%=*}")" == "${kv#*=}" ]] || fail "the api Deployment does not render $kv by default"
+  grep -q "^  ${kv%%=*}: \"${kv#*=}\"" <<<"$configmap" || fail "the ConfigMap does not carry $kv by default"
+done
+for kv in SHIPMENT_ARRIVAL_GRACE=72h SHIPMENT_OVERDUE_SWEEP_INTERVAL=5m; do
+  [[ "$(env_value "$full_deployment" "${kv%%=*}")" == "${kv#*=}" ]] || fail "the api Deployment does not render $kv when set"
+  grep -q "^  ${kv%%=*}: \"${kv#*=}\"" <<<"$full_configmap" || fail "the ConfigMap does not carry $kv when set"
 done
 # Optional values are absent by default (the binary's own defaults apply) and rendered when set.
 for var in SSCC_EXTENSION_DIGIT OUTBOX_RELAY_INTERVAL SHUTDOWN_DRAIN_DELAY FORECAST_ENABLED PLACEMENT_BASIS_DEFAULT FAST_ASSORTMENT_ENABLED FAST_ASSORTMENT_NODE_VOLUMES COVER_ENABLED LOW_COVER_DAYS PLACEMENT_OPTIONS_ENABLED; do
