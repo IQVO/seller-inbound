@@ -307,3 +307,10 @@ type FastAssortmentCoverage struct {
 	HitRate                 *float64
 	CompletedOrderShare     *float64
 }
+
+// OverdueCandidate is one row of the overdue sweep's keyset page and its
+// cursor (ADR 0025): a SHIPPED shipment and when it shipped.
+type OverdueCandidate struct {
+	ShipmentID string
+	ShippedAt  time.Time
+}

@@ -6,6 +6,7 @@ import (
 	"sync"
 
 	"github.com/claudioed/seller-inbound/internal/application/ports"
+	"github.com/claudioed/seller-inbound/internal/application/views"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundshipment"
 	"github.com/claudioed/seller-inbound/internal/domain/shared"
 )
@@ -25,7 +26,7 @@ type OverdueSweep struct {
 // therefore never holds the page against the shipments behind it.
 type overdueCursor struct {
 	mu    sync.Mutex
-	after ports.OverdueCandidate
+	after views.OverdueCandidate
 }
 
 // FlagOverdueShipments is the timer use case of ADR 0025: one bounded page of
@@ -46,18 +47,18 @@ func (s *Service) FlagOverdueShipments(ctx context.Context) (OverdueSweep, error
 		errs []error
 	)
 	for _, c := range page {
-		switch err := s.flagOverdue(ctx, c.ID); {
+		switch err := s.flagOverdue(ctx, inboundshipment.ID(c.ShipmentID)); {
 		case err == nil:
 			out.Flagged++
 		case skippableOverdue(err):
 			out.Skipped++
-			s.cfg.Logger.InfoContext(ctx, "overdue sweep skipped a shipment", "shipment_id", string(c.ID), "reason", err.Error())
+			s.cfg.Logger.InfoContext(ctx, "overdue sweep skipped a shipment", "shipment_id", c.ShipmentID, "reason", err.Error())
 		default:
 			out.Skipped++
 			errs = append(errs, err)
 		}
 	}
-	s.overdue.after = ports.OverdueCandidate{}
+	s.overdue.after = views.OverdueCandidate{}
 	if len(page) >= s.cfg.OverdueSweepPage {
 		s.overdue.after = page[len(page)-1]
 	}

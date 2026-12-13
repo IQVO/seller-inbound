@@ -13,6 +13,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/claudioed/seller-inbound/internal/application/views"
 	"github.com/claudioed/seller-inbound/internal/domain/capacity"
 	"github.com/claudioed/seller-inbound/internal/domain/cover"
 	"github.com/claudioed/seller-inbound/internal/domain/demandcalendar"
@@ -57,13 +58,7 @@ type ShipmentRepository interface {
 	// flagged overdue that shipped strictly before shippedBefore, ordered by
 	// (shippedAt, id) and strictly after the cursor (a zero cursor starts from
 	// the beginning). ADR 0025.
-	ListOverdueCandidates(ctx context.Context, shippedBefore time.Time, after OverdueCandidate, limit int) ([]OverdueCandidate, error)
-}
-
-// OverdueCandidate is one row of ListOverdueCandidates and the sweep cursor.
-type OverdueCandidate struct {
-	ID        inboundshipment.ID
-	ShippedAt time.Time
+	ListOverdueCandidates(ctx context.Context, shippedBefore time.Time, after views.OverdueCandidate, limit int) ([]views.OverdueCandidate, error)
 }
 
 // NodeViewRepository stores the NodeInboundView read model (upsert, no version).

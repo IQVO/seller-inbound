@@ -8,6 +8,7 @@ import (
 	"github.com/claudioed/seller-inbound/internal/application/ports"
 	"github.com/claudioed/seller-inbound/internal/application/requests"
 	"github.com/claudioed/seller-inbound/internal/application/usecases"
+	"github.com/claudioed/seller-inbound/internal/application/views"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundshipment"
 )
 
@@ -139,9 +140,9 @@ func TestFlagOverdueShipmentsIgnoresShipmentsNotInTransit(t *testing.T) {
 // a pass from the start: a candidate that always fails must not starve the rest.
 type ghostFirst struct{ ports.ShipmentRepository }
 
-func (g ghostFirst) ListOverdueCandidates(ctx context.Context, before time.Time, after ports.OverdueCandidate, limit int) ([]ports.OverdueCandidate, error) {
-	if after.ID == "" {
-		return []ports.OverdueCandidate{{ID: "ghost", ShippedAt: time.Unix(0, 0).UTC()}}, nil
+func (g ghostFirst) ListOverdueCandidates(ctx context.Context, before time.Time, after views.OverdueCandidate, limit int) ([]views.OverdueCandidate, error) {
+	if after.ShipmentID == "" {
+		return []views.OverdueCandidate{{ShipmentID: "ghost", ShippedAt: time.Unix(0, 0).UTC()}}, nil
 	}
 	return g.ShipmentRepository.ListOverdueCandidates(ctx, before, after, limit)
 }

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/claudioed/seller-inbound/internal/application/ports"
+	"github.com/claudioed/seller-inbound/internal/application/views"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundplan"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundshipment"
 	"github.com/claudioed/seller-inbound/internal/domain/network"
@@ -121,11 +122,11 @@ func (r *ShipmentRepository) Save(ctx context.Context, sh *inboundshipment.Shipm
 
 // ListOverdueCandidates lists SHIPPED, never-flagged shipments that shipped
 // before shippedBefore, ordered by (shippedAt, id), after the cursor.
-func (r *ShipmentRepository) ListOverdueCandidates(ctx context.Context, shippedBefore time.Time, after ports.OverdueCandidate, limit int) ([]ports.OverdueCandidate, error) {
+func (r *ShipmentRepository) ListOverdueCandidates(ctx context.Context, shippedBefore time.Time, after views.OverdueCandidate, limit int) ([]views.OverdueCandidate, error) {
 	defer r.s.enter(ctx)()
-	var out []ports.OverdueCandidate
+	var out []views.OverdueCandidate
 	for _, snap := range r.s.shipments {
-		c := ports.OverdueCandidate{ID: snap.ID, ShippedAt: snap.ShippedAt}
+		c := views.OverdueCandidate{ShipmentID: string(snap.ID), ShippedAt: snap.ShippedAt}
 		if snap.State == inboundshipment.Shipped && snap.ArrivalOverdueAt.IsZero() && snap.ShippedAt.Before(shippedBefore) && candidateAfter(c, after) {
 			out = append(out, c)
 		}
@@ -138,14 +139,14 @@ func (r *ShipmentRepository) ListOverdueCandidates(ctx context.Context, shippedB
 }
 
 // candidateAfter orders candidates by (shippedAt, id); a zero cursor precedes all.
-func candidateAfter(c, cursor ports.OverdueCandidate) bool {
-	if cursor.ID == "" {
+func candidateAfter(c, cursor views.OverdueCandidate) bool {
+	if cursor.ShipmentID == "" {
 		return true
 	}
 	if !c.ShippedAt.Equal(cursor.ShippedAt) {
 		return c.ShippedAt.After(cursor.ShippedAt)
 	}
-	return c.ID > cursor.ID
+	return c.ShipmentID > cursor.ShipmentID
 }
 
 // NodeViewRepository is the in-memory ports.NodeViewRepository.

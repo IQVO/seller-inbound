@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/claudioed/seller-inbound/internal/application/ports"
+	"github.com/claudioed/seller-inbound/internal/application/views"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundplan"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundshipment"
 )
@@ -139,21 +140,21 @@ func (r *ShipmentRepo) ListByPlan(ctx context.Context, planID inboundplan.ID) ([
 
 // ListOverdueCandidates is the keyset page of the overdue sweep (ADR 0025),
 // served by the partial index inbound_shipments_overdue_candidates.
-func (r *ShipmentRepo) ListOverdueCandidates(ctx context.Context, shippedBefore time.Time, after ports.OverdueCandidate, limit int) ([]ports.OverdueCandidate, error) {
+func (r *ShipmentRepo) ListOverdueCandidates(ctx context.Context, shippedBefore time.Time, after views.OverdueCandidate, limit int) ([]views.OverdueCandidate, error) {
 	rows, err := queryFor(ctx, r.pool).Query(ctx, `
 		SELECT shipment_id, shipped_at FROM inbound_shipments
 		WHERE state = 'SHIPPED' AND arrival_overdue_at IS NULL AND shipped_at < $1
 		  AND ($2::text = '' OR (shipped_at, shipment_id) > ($3, $2::text))
 		ORDER BY shipped_at, shipment_id LIMIT $4`,
-		shippedBefore, string(after.ID), after.ShippedAt, limit)
+		shippedBefore, after.ShipmentID, after.ShippedAt, limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []ports.OverdueCandidate
+	var out []views.OverdueCandidate
 	for rows.Next() {
-		var c ports.OverdueCandidate
-		if err := rows.Scan(&c.ID, &c.ShippedAt); err != nil {
+		var c views.OverdueCandidate
+		if err := rows.Scan(&c.ShipmentID, &c.ShippedAt); err != nil {
 			return nil, err
 		}
 		c.ShippedAt = c.ShippedAt.UTC()
