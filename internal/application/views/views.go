@@ -98,6 +98,8 @@ type Shipment struct {
 	LabelledAt time.Time
 	ShippedAt  time.Time
 	ReceivedAt time.Time
+	// ArrivalOverdueAt is when the arrival was flagged overdue (zero = never, ADR 0025).
+	ArrivalOverdueAt time.Time
 }
 
 // AddedCarton answers AddCarton: the stored carton and whether the network

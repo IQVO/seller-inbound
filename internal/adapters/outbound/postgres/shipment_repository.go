@@ -87,15 +87,16 @@ func decodeCartons(raw []byte) ([]inboundshipment.Carton, error) {
 	return out, nil
 }
 
-const shipmentColumns = `shipment_id, plan_id, seller_id, node_id, state, cartons, unexpected, discrepant, created_at, labelled_at, shipped_at, received_at, version`
+const shipmentColumns = `shipment_id, plan_id, seller_id, node_id, state, cartons, unexpected, discrepant, created_at, labelled_at, shipped_at, received_at, version, arrival_overdue_at`
 
 func scanShipment(row pgx.Row) (*inboundshipment.Shipment, error) {
 	var (
 		s                           inboundshipment.Snapshot
 		cartons, unexpected         []byte
 		labelled, shipped, received *time.Time
+		overdue                     *time.Time
 	)
-	err := row.Scan(&s.ID, &s.PlanID, &s.SellerID, &s.NodeID, &s.State, &cartons, &unexpected, &s.Discrepant, &s.CreatedAt, &labelled, &shipped, &received, &s.Version)
+	err := row.Scan(&s.ID, &s.PlanID, &s.SellerID, &s.NodeID, &s.State, &cartons, &unexpected, &s.Discrepant, &s.CreatedAt, &labelled, &shipped, &received, &s.Version, &overdue)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ports.ErrNotFound
 	}
@@ -109,6 +110,7 @@ func scanShipment(row pgx.Row) (*inboundshipment.Shipment, error) {
 		return nil, fmt.Errorf("decode shipment %s unexpected: %w", s.ID, err)
 	}
 	s.LabelledAt, s.ShippedAt, s.ReceivedAt = zeroIfNil(labelled), zeroIfNil(shipped), zeroIfNil(received)
+	s.ArrivalOverdueAt = zeroIfNil(overdue)
 	return inboundshipment.Restore(s)
 }
 
@@ -135,6 +137,31 @@ func (r *ShipmentRepo) ListByPlan(ctx context.Context, planID inboundplan.ID) ([
 	return out, rows.Err()
 }
 
+// ListOverdueCandidates is the keyset page of the overdue sweep (ADR 0025),
+// served by the partial index inbound_shipments_overdue_candidates.
+func (r *ShipmentRepo) ListOverdueCandidates(ctx context.Context, shippedBefore time.Time, after ports.OverdueCandidate, limit int) ([]ports.OverdueCandidate, error) {
+	rows, err := queryFor(ctx, r.pool).Query(ctx, `
+		SELECT shipment_id, shipped_at FROM inbound_shipments
+		WHERE state = 'SHIPPED' AND arrival_overdue_at IS NULL AND shipped_at < $1
+		  AND ($2::text = '' OR (shipped_at, shipment_id) > ($3, $2::text))
+		ORDER BY shipped_at, shipment_id LIMIT $4`,
+		shippedBefore, string(after.ID), after.ShippedAt, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ports.OverdueCandidate
+	for rows.Next() {
+		var c ports.OverdueCandidate
+		if err := rows.Scan(&c.ID, &c.ShippedAt); err != nil {
+			return nil, err
+		}
+		c.ShippedAt = c.ShippedAt.UTC()
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
 // Save registers the carton SSCCs network-wide, then persists the shipment under
 // the optimistic-concurrency rule. A registry row held by ANOTHER shipment makes
 // the statement insert fewer rows than there are SSCCs: nothing is written and
@@ -155,15 +182,15 @@ func (r *ShipmentRepo) Save(ctx context.Context, sh *inboundshipment.Shipment) e
 	}
 	if s.Version == 1 {
 		_, err := q.Exec(ctx, `
-			INSERT INTO inbound_shipments (`+shipmentColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+			INSERT INTO inbound_shipments (`+shipmentColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
 			string(s.ID), s.PlanID, s.SellerID, s.NodeID, string(s.State), cartons, unexpected, s.Discrepant, s.CreatedAt,
-			nullTime(s.LabelledAt), nullTime(s.ShippedAt), nullTime(s.ReceivedAt), s.Version)
+			nullTime(s.LabelledAt), nullTime(s.ShippedAt), nullTime(s.ReceivedAt), s.Version, nullTime(s.ArrivalOverdueAt))
 		return saveErr(err)
 	}
 	tag, err := q.Exec(ctx, `
-		UPDATE inbound_shipments SET state = $2, cartons = $3, unexpected = $4, discrepant = $5, labelled_at = $6, shipped_at = $7, received_at = $8, version = $9
+		UPDATE inbound_shipments SET state = $2, cartons = $3, unexpected = $4, discrepant = $5, labelled_at = $6, shipped_at = $7, received_at = $8, version = $9, arrival_overdue_at = $11
 		WHERE shipment_id = $1 AND version = $10`,
-		string(s.ID), string(s.State), cartons, unexpected, s.Discrepant, nullTime(s.LabelledAt), nullTime(s.ShippedAt), nullTime(s.ReceivedAt), s.Version, s.Version-1)
+		string(s.ID), string(s.State), cartons, unexpected, s.Discrepant, nullTime(s.LabelledAt), nullTime(s.ShippedAt), nullTime(s.ReceivedAt), s.Version, s.Version-1, nullTime(s.ArrivalOverdueAt))
 	return updated(tag, err)
 }
 

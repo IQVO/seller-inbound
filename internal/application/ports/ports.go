@@ -53,6 +53,17 @@ type ShipmentRepository interface {
 	// and registers its carton SSCCs network-wide; an SSCC held by another shipment
 	// is ErrSsccTaken and nothing is saved.
 	Save(ctx context.Context, s *inboundshipment.Shipment) error
+	// ListOverdueCandidates returns at most limit SHIPPED shipments never
+	// flagged overdue that shipped strictly before shippedBefore, ordered by
+	// (shippedAt, id) and strictly after the cursor (a zero cursor starts from
+	// the beginning). ADR 0025.
+	ListOverdueCandidates(ctx context.Context, shippedBefore time.Time, after OverdueCandidate, limit int) ([]OverdueCandidate, error)
+}
+
+// OverdueCandidate is one row of ListOverdueCandidates and the sweep cursor.
+type OverdueCandidate struct {
+	ID        inboundshipment.ID
+	ShippedAt time.Time
 }
 
 // NodeViewRepository stores the NodeInboundView read model (upsert, no version).

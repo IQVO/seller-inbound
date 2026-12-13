@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/claudioed/seller-inbound/internal/adapters/outbound/memory"
+	"github.com/claudioed/seller-inbound/internal/application/ports"
 	"github.com/claudioed/seller-inbound/internal/application/requests"
 	"github.com/claudioed/seller-inbound/internal/application/usecases"
 	"github.com/claudioed/seller-inbound/internal/domain/shared"
@@ -19,6 +20,7 @@ type env struct {
 	store *memory.Store
 	clock *memory.Clock
 	sscc  *memory.SsccIssuer
+	deps  usecases.Deps
 }
 
 func newEnv(t *testing.T) *env { return newEnvCfg(t, usecases.Config{}) }
@@ -28,14 +30,22 @@ func newEnvCfg(t *testing.T, cfg usecases.Config) *env {
 	store := memory.NewStore()
 	clock := memory.NewClock(t0)
 	issuer := &memory.SsccIssuer{}
-	svc := usecases.New(usecases.Deps{
+	deps := usecases.Deps{
 		UoW: store.UnitOfWork(), Sellers: store.Sellers(), Plans: store.Plans(), Shipments: store.Shipments(), Nodes: store.Nodes(), Scorecard: store.Scorecard(), Capacity: store.Capacity(),
 		Packaging: store.Packaging(), DemandHeat: store.DemandHeat(), Listings: store.Listings(), PlacementPlans: store.PlacementPlans(),
 		Outbox: store.Outbox(), Inbox: store.Inbox(), Clock: clock, IDs: &memory.SequentialIDs{}, SSCC: issuer,
 		Calendar: store.Calendar(), Forecasts: store.Forecasts(),
 		FastPlans: store.FastAssortmentPlans(), Assortment: store.AssortmentFacts(), Cover: store.Cover(),
-	}, cfg)
-	return &env{svc: svc, store: store, clock: clock, sscc: issuer}
+	}
+	return &env{svc: usecases.New(deps, cfg), store: store, clock: clock, sscc: issuer, deps: deps}
+}
+
+// withShipments is a second service over the same doubles with another
+// shipment repository.
+func (e *env) withShipments(r ports.ShipmentRepository, cfg usecases.Config) *usecases.Service {
+	d := e.deps
+	d.Shipments = r
+	return usecases.New(d, cfg)
 }
 
 func gtin(t *testing.T, payload string) string {
