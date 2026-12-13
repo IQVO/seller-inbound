@@ -99,7 +99,7 @@ com.retailnetwork.partner.seller-inbound.inboundshipment.InboundShipmentShipped
 com.retailnetwork.partner.seller-inbound.seller.SellerOnboarded
 ```
 
-Specified in `apis/asyncapi.yaml` — fourteen published and eleven consumed event types (counted from its `send` and `receive` operations):
+Specified in `apis/asyncapi.yaml` — fifteen published and eleven consumed event types (counted from its `send` and `receive` operations):
 
 | Topic | Direction | Messages |
 |---|---|---|
