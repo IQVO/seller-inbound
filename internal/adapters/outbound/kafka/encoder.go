@@ -119,25 +119,6 @@ type labelledData struct {
 	LabelledAt string       `json:"labelledAt"`
 }
 
-type shippedData struct {
-	ShipmentID string `json:"shipmentId"`
-	PlanID     string `json:"planId"`
-	SellerID   string `json:"sellerId"`
-	NodeID     string `json:"nodeId"`
-	ShippedAt  string `json:"shippedAt"`
-}
-
-// arrivalOverdueData is InboundShipmentArrivalOverdue.data (ADR 0025).
-type arrivalOverdueData struct {
-	ShipmentID string `json:"shipmentId"`
-	PlanID     string `json:"planId"`
-	SellerID   string `json:"sellerId"`
-	NodeID     string `json:"nodeId"`
-	ShippedAt  string `json:"shippedAt"`
-	ExpectedBy string `json:"expectedBy"`
-	DetectedAt string `json:"detectedAt"`
-}
-
 type receivedCartonData struct {
 	SSCC   string `json:"sscc"`
 	Status string `json:"status"`
@@ -348,12 +329,11 @@ func shipmentPayload(ev shared.Event) (any, error) {
 	case inboundshipment.InboundShipmentLabelled:
 		return labelledPayload(e), nil
 	case inboundshipment.InboundShipmentShipped:
-		return shippedData{ShipmentID: string(e.ShipmentID), PlanID: e.PlanID, SellerID: e.SellerID, NodeID: e.NodeID, ShippedAt: ts(e.At)}, nil
+		return shippedPayload(e), nil
 	case inboundshipment.InboundShipmentReceived:
 		return receivedPayload(e), nil
 	case inboundshipment.InboundShipmentArrivalOverdue:
-		return arrivalOverdueData{ShipmentID: string(e.ShipmentID), PlanID: e.PlanID, SellerID: e.SellerID, NodeID: e.NodeID,
-			ShippedAt: ts(e.ShippedAt), ExpectedBy: ts(e.ExpectedBy), DetectedAt: ts(e.At)}, nil
+		return arrivalOverduePayload(e), nil
 	case inboundshipment.InboundDiscrepancyRecorded:
 		return discrepancyData{ShipmentID: string(e.ShipmentID), SellerID: e.SellerID, NodeID: e.NodeID, SSCC: e.SSCC, Kind: e.Kind,
 			Expected: e.Expected, Actual: e.Actual, RecordedAt: ts(e.At)}, nil
