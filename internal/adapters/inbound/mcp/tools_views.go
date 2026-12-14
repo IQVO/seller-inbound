@@ -83,6 +83,8 @@ type shipmentView struct {
 	LabelledAt *time.Time   `json:"labelledAt,omitempty"`
 	ShippedAt  *time.Time   `json:"shippedAt,omitempty"`
 	ReceivedAt *time.Time   `json:"receivedAt,omitempty"`
+	// ArrivalOverdueAt: when the arrival was flagged overdue (ADR 0025), kept after a later receipt.
+	ArrivalOverdueAt *time.Time `json:"arrivalOverdueAt,omitempty"`
 }
 
 type labelView struct {
@@ -172,6 +174,7 @@ func toShipment(v views.Shipment) shipmentView {
 	return shipmentView{
 		ShipmentID: v.ShipmentID, PlanID: v.PlanID, SellerID: v.SellerID, NodeID: v.NodeID, State: v.State, Cartons: cartons,
 		CreatedAt: v.CreatedAt.UTC(), LabelledAt: instant(v.LabelledAt), ShippedAt: instant(v.ShippedAt), ReceivedAt: instant(v.ReceivedAt),
+		ArrivalOverdueAt: instant(v.ArrivalOverdueAt),
 	}
 }
 

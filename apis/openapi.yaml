@@ -2814,7 +2814,7 @@ components:
         arrivalOverdueAt:
           type: string
           format: date-time
-          description: When the arrival of the SHIPPED shipment was flagged overdue (ADR 0025); absent when it never was. The shipment stays SHIPPED and a later receipt is still accepted.
+          description: When the arrival of the SHIPPED shipment was flagged overdue (ADR 0025); absent when it never was. The shipment stays SHIPPED, a later receipt is still accepted, and the value is kept after that receipt (history), so a CLOSED shipment can carry it.
           example: '2026-10-29T13:15:00Z'
     Label:
       type: object
