@@ -89,7 +89,7 @@ payload.
 
 | Topic | Events | Known consumers |
 | --- | --- | --- |
-| `retailnetwork.seller-inbound.events` | `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `SellerSuspended`, `SellerReinstated`, `PlacementPlanSuggested` | offer-availability (`SellerSuspended`, `SellerReinstated`: suppresses and restores the seller's listings, ADR 0013; `InboundShipmentReceived.received`: creates owner-scoped listings, gap G51, ADR 0014); vendor-connectivity (builds the `InboundShipmentView` it serves on the Vendor API); node-performance (`InboundShipmentShipped`, the start of its inbound timeliness metric); none evidenced for `PlacementPlanSuggested` (analytics-only in v1, ADR 0012) |
+| `retailnetwork.seller-inbound.events` | `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `InboundShipmentArrivalOverdue` (ADR 0025, no consumer yet), `SellerSuspended`, `SellerReinstated`, `PlacementPlanSuggested` | offer-availability (`SellerSuspended`, `SellerReinstated`: suppresses and restores the seller's listings, ADR 0013; `InboundShipmentReceived.received`: creates owner-scoped listings, gap G51, ADR 0014); vendor-connectivity (builds the `InboundShipmentView` it serves on the Vendor API); node-performance (`InboundShipmentShipped`, the start of its inbound timeliness metric); none evidenced for `PlacementPlanSuggested` (analytics-only in v1, ADR 0012) |
 | `retailnetwork.seller-inbound.analytics` | `SellerOnboarded`, `InboundPlanConfirmed`, `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded` | none in the organisation (published for analytics only) |
 
 The consumer groups of the downstream services are in `warehouse-infra` (`node-performance-seller-inbound` for

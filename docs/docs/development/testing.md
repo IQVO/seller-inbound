@@ -14,7 +14,7 @@ The pyramid as it stands on `develop`. Everything except `make integration` runs
 | --- | --- | --- | --- |
 | Unit (domain, application, adapters) | `internal/domain/**`, `internal/application/**`, `internal/adapters/**`, `internal/bootretry`, `cmd/*/main_test.go` | about 89 `_test.go` files, 12 of them `*_integration_test.go` | `make test` |
 | HTTP handler tests (no database) | `internal/adapters/inbound/http/*_test.go` | readiness, NUL rejection, idempotency capture, scorecard, telemetry, handlers | `make test` |
-| BDD acceptance (godog) | `features/*.feature` | **13 feature files, 168 scenario definitions, 222 executed** | `make bdd` (also part of `make test`) |
+| BDD acceptance (godog) | `features/*.feature` | **15 feature files, 180 scenario definitions, 234 executed** | `make bdd` (also part of `make test`) |
 | Integration (testcontainers) | files tagged `integration`: `cmd/api/e2e_integration_test.go`, `cmd/mcp`, `cmd/a2a`, `internal/adapters/outbound/{postgres,outbox,kafka}`, `internal/adapters/inbound/kafka` | 12 `*_integration_test.go` files | `make integration` |
 | Contract | event catalogue vs `apis/asyncapi.yaml`, MCP tool registry golden file, CloudEvents encoder/decoder, Spectral lint of both specs | see below | `make arch-test`, `make test`, CI `api-lint` |
 | Mutation | `internal/domain/**` with gremlins | thresholds in `.gremlins.yaml` | `make mutation`, `make mutation-full` |
