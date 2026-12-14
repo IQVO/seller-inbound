@@ -102,6 +102,13 @@ config:
   # OUTBOX_MAX_ATTEMPTS: failures before the relay excludes an outbox row;
   # 0 = unlimited.
   outboxMaxAttempts: 20
+  # SHIPMENT_ARRIVAL_GRACE (ADR 0025): how long a SHIPPED shipment may stay in
+  # transit before its arrival is flagged overdue (Go duration > 0). Rendered
+  # at the binary default.
+  shipmentArrivalGrace: "120h"
+  # SHIPMENT_OVERDUE_SWEEP_INTERVAL (ADR 0025): how often the overdue sweep
+  # runs (Go duration; "0" turns it off). Rendered at the binary default.
+  shipmentOverdueSweepInterval: "15m"
   # SHUTDOWN_DRAIN_DELAY: wait after /readyz flips before closing the listener.
   # Empty = not rendered (binary default 5s). Whole seconds only ("5s", "0")
   # so the chart can check terminationGracePeriodSeconds against it.

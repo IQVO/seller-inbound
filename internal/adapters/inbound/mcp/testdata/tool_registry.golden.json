@@ -192,6 +192,12 @@
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
+        "arrivalOverdueAt": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
         "cartons": {
           "items": {
             "additionalProperties": false,

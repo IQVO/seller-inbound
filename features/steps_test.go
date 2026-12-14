@@ -140,6 +140,13 @@ func registerWhen(sc *godog.ScenarioContext, w *world) {
 		w.clock.Advance(time.Duration(days) * 24 * time.Hour)
 		return nil
 	})
+	sc.Step(`^the arrival overdue sweep flags (\d+) shipments?$`, func(want int) error {
+		out, err := w.svc.FlagOverdueShipments(context.Background())
+		if err != nil || out.Flagged != want {
+			return fmt.Errorf("overdue sweep = %+v (%w), want %d flagged", out, err, want)
+		}
+		return nil
+	})
 	sc.Step(`^the vendor reports a receipt for the unknown shipment "([^"]*)"$`, func(id string) error {
 		data := fmt.Sprintf(`{"shipmentId":%q,"nodeId":"n-1","receivedAt":"2026-10-25T09:30:00Z","cartons":[]}`, id)
 		w.feedErr = w.feed(w.receip, typeReceipt, id, data)

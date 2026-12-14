@@ -25,6 +25,7 @@ on the Vendor API. All timestamps are RFC 3339 UTC strings with nanosecond preci
 | `InboundShipmentLabelled` | `shipmentId`, `planId`, `sellerId`, `nodeId`, `cartons` (`sscc`, `parentSscc` omitted when none, `kind`, `contents` (`catalogItemId`, `gtin`, `qtyEaches`, `lot`, `expiry`, the last two omitted when empty), `grossWeightG`, `dimsMm` (`l`, `w`, `h`)), `labelledAt` |
 | `InboundShipmentShipped` | `shipmentId`, `planId`, `sellerId`, `nodeId`, `shippedAt` |
 | `InboundShipmentReceived` | `shipmentId`, `sellerId`, `nodeId`, `status`, `cartons` (`sscc`, `status`), `receivedAt`, `received` (`catalogItemId?`, `gtin`, `qtyEaches`; ADR 0014) |
+| `InboundShipmentArrivalOverdue` | `shipmentId`, `planId`, `sellerId`, `nodeId`, `shippedAt`, `expectedBy`, `detectedAt` (ADR 0025) |
 | `InboundDiscrepancyRecorded` | `shipmentId`, `sellerId`, `nodeId`, `sscc` (omitted when none), `kind`, `expected`, `actual` (both omitted when empty), `recordedAt` |
 | `SellerComplianceViolationRecorded` | `sellerId`, `shipmentId` (omitted when none), `code`, `recordedAt` |
 | `PlacementPlanSuggested` | `planId`, `sellerId`, `catalogItemId`, `basis`, `suggestions` (`nodeId`, `regionId`, `suggestedUnits`, `regionDemandUnits`, `nodeAvailabilityUnits`), `createdAt` (ADR 0012; events topic, analytics-only consumer in v1) |

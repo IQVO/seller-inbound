@@ -3,8 +3,10 @@ package memory
 import (
 	"context"
 	"sort"
+	"time"
 
 	"github.com/claudioed/seller-inbound/internal/application/ports"
+	"github.com/claudioed/seller-inbound/internal/application/views"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundplan"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundshipment"
 	"github.com/claudioed/seller-inbound/internal/domain/network"
@@ -116,6 +118,35 @@ func (r *ShipmentRepository) Save(ctx context.Context, sh *inboundshipment.Shipm
 	}
 	r.s.shipments[snap.ID] = snap
 	return nil
+}
+
+// ListOverdueCandidates lists SHIPPED, never-flagged shipments that shipped
+// before shippedBefore, ordered by (shippedAt, id), after the cursor.
+func (r *ShipmentRepository) ListOverdueCandidates(ctx context.Context, shippedBefore time.Time, after views.OverdueCandidate, limit int) ([]views.OverdueCandidate, error) {
+	defer r.s.enter(ctx)()
+	var out []views.OverdueCandidate
+	for _, snap := range r.s.shipments {
+		c := views.OverdueCandidate{ShipmentID: string(snap.ID), ShippedAt: snap.ShippedAt}
+		if snap.State == inboundshipment.Shipped && snap.ArrivalOverdueAt.IsZero() && snap.ShippedAt.Before(shippedBefore) && candidateAfter(c, after) {
+			out = append(out, c)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return candidateAfter(out[j], out[i]) })
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
+// candidateAfter orders candidates by (shippedAt, id); a zero cursor precedes all.
+func candidateAfter(c, cursor views.OverdueCandidate) bool {
+	if cursor.ShipmentID == "" {
+		return true
+	}
+	if !c.ShippedAt.Equal(cursor.ShippedAt) {
+		return c.ShippedAt.After(cursor.ShippedAt)
+	}
+	return c.ShipmentID > cursor.ShipmentID
 }
 
 // NodeViewRepository is the in-memory ports.NodeViewRepository.

@@ -10,8 +10,10 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"time"
 
 	"github.com/claudioed/seller-inbound/internal/application/ports"
+	"github.com/claudioed/seller-inbound/internal/domain/inboundshipment"
 )
 
 // Config tunes the service.
@@ -40,6 +42,11 @@ type Config struct {
 	// on (PLACEMENT_OPTIONS_ENABLED; default off: both routes answer not-found,
 	// ADR 0023).
 	PlacementOptionsEnabled bool
+	// ArrivalGrace is how long a SHIPPED shipment may stay in transit before
+	// its arrival is overdue (SHIPMENT_ARRIVAL_GRACE; 0 = 120h, ADR 0025).
+	// OverdueSweepPage bounds one overdue pass (0 = DefaultOverdueSweepPage).
+	ArrivalGrace     time.Duration
+	OverdueSweepPage int
 }
 
 // DefaultSsccIssueAttempts is the default of Config.SsccIssueAttempts.
@@ -81,6 +88,8 @@ type Deps struct {
 type Service struct {
 	d   Deps
 	cfg Config
+	// overdue is the rotating cursor of the overdue sweep.
+	overdue overdueCursor
 }
 
 // New builds the service, filling the Config defaults.
@@ -90,6 +99,12 @@ func New(d Deps, cfg Config) *Service {
 	}
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
+	}
+	if cfg.ArrivalGrace <= 0 {
+		cfg.ArrivalGrace = inboundshipment.DefaultArrivalGrace
+	}
+	if cfg.OverdueSweepPage <= 0 {
+		cfg.OverdueSweepPage = DefaultOverdueSweepPage
 	}
 	return &Service{d: d, cfg: cfg}
 }

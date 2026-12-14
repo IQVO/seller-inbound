@@ -44,6 +44,7 @@ Source: `internal/application/usecases/{sellers,plans,shipments,scorecard,consum
 | `AddCarton` | `POST /inbound-shipments/{shipmentId}/cartons` | none |
 | `LabelShipment` | `POST /inbound-shipments/{shipmentId}/labels` | `InboundShipmentLabelled` |
 | `ShipInboundShipment` | `POST /inbound-shipments/{shipmentId}/dispatches` | `InboundShipmentShipped` |
+| `FlagOverdueShipments` | timer (`SHIPMENT_OVERDUE_SWEEP_INTERVAL`, ADR 0025) | `InboundShipmentArrivalOverdue` |
 | `ComputePlacementPlan` | `POST /placement-plans` | `PlacementPlanSuggested` |
 | `AcceptPlacementPlan` | `POST /placement-plans/{planId}/acceptances` | none |
 | `ApplyInboundReceipt` | `InboundReceiptSubmitted` on Kafka | `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`, `InboundShipmentReceived` |

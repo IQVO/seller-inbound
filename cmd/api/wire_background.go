@@ -21,8 +21,8 @@ type worker struct {
 	done chan struct{}
 }
 
-// startBackground starts the four consumers and the retention loop, and the
-// forecast loop when FORECAST_ENABLED is set (ADR 0019). The
+// startBackground starts the four consumers and the retention loop, plus the
+// optional loops the settings turn on (optionalLoops). The
 // consumers and the retention loop are always on; the readers dial lazily inside Run, so a broker outage never
 // blocks boot.
 func startBackground(ad adapters, rt runtimeEnv, svc *usecases.Service, logger *slog.Logger) ([]*worker, func()) {
@@ -57,27 +57,61 @@ func startBackground(ad adapters, rt runtimeEnv, svc *usecases.Service, logger *
 			return postgres.PurgeIdempotencyKeys(ctx, ad.pool, time.Now().Add(-inboundhttp.IdempotencyTTL))
 		})
 	}()
-	if rt.forecastEnabled {
-		forecastLoop := &worker{name: "demand forecast", done: make(chan struct{})}
-		workers = append(workers, forecastLoop)
-		go func() {
-			defer close(forecastLoop.done)
-			runLoop(ctx, logger, forecastLoop.name, forecastTick, forecastPass(svc))
-		}()
-	}
-	if rt.coverEnabled {
-		coverLoop := &worker{name: "days of supply", done: make(chan struct{})}
-		workers = append(workers, coverLoop)
-		go func() {
-			defer close(coverLoop.done)
-			runLoop(ctx, logger, coverLoop.name, forecastTick, coverPass(svc))
-		}()
-	}
+	workers = append(workers, startOptionalLoops(ctx, logger, rt, svc)...)
 	return workers, func() {
 		stop()
 		for _, closeFn := range closers {
 			_ = closeFn()
 		}
+	}
+}
+
+// startOptionalLoops starts every loop optionalLoops turns on and returns
+// their workers; each stops when ctx is cancelled.
+func startOptionalLoops(ctx context.Context, logger *slog.Logger, rt runtimeEnv, svc *usecases.Service) []*worker {
+	var workers []*worker
+	for _, l := range optionalLoops(rt, svc) {
+		w := &worker{name: l.name, done: make(chan struct{})}
+		workers = append(workers, w)
+		go func() {
+			defer close(w.done)
+			runLoop(ctx, logger, l.name, l.interval, l.fn)
+		}()
+	}
+	return workers
+}
+
+// loopSpec is one optional background loop: its name, tick and pass.
+type loopSpec struct {
+	name     string
+	interval time.Duration
+	fn       func(context.Context) (int, error)
+}
+
+// optionalLoops are the loops the settings turn on: the forecast job
+// (FORECAST_ENABLED, ADR 0019), the days-of-supply job (COVER_ENABLED,
+// ADR 0021) and the arrival overdue sweep (SHIPMENT_OVERDUE_SWEEP_INTERVAL
+// > 0, ADR 0025).
+func optionalLoops(rt runtimeEnv, svc *usecases.Service) []loopSpec {
+	var out []loopSpec
+	if rt.forecastEnabled {
+		out = append(out, loopSpec{"demand forecast", forecastTick, forecastPass(svc)})
+	}
+	if rt.coverEnabled {
+		out = append(out, loopSpec{"days of supply", forecastTick, coverPass(svc)})
+	}
+	if rt.overdueSweepInterval > 0 {
+		out = append(out, loopSpec{"arrival overdue", rt.overdueSweepInterval, overduePass(svc)})
+	}
+	return out
+}
+
+// overduePass adapts one overdue sweep to a loop body: the count it reports
+// is the shipments flagged.
+func overduePass(svc *usecases.Service) func(context.Context) (int, error) {
+	return func(ctx context.Context) (int, error) {
+		out, err := svc.FlagOverdueShipments(ctx)
+		return out.Flagged, err
 	}
 }
 

@@ -38,3 +38,4 @@ The *Status* column is copied from each ADR's own `## Status` section.
 | [0022](./0022-placement-availability-is-per-owner.md) | Placement availability is per owner | Proposed (2026-12-04); amends 0012 |
 | [0023](./0023-placement-options-on-an-inbound-plan.md) | Placement options on an inbound plan | Proposed (2026-12-04); amends 0015, supersedes the manual linkage of 0012 for plans |
 | [0024](./0024-reserve-nodes-are-not-placement-targets.md) | Reserve nodes are not placement targets | Proposed (2026-12-04); amends 0012, 0015 and 0023 candidate rules |
+| [0025](./0025-an-overdue-in-transit-shipment-is-flagged.md) | An overdue in-transit shipment is flagged | Proposed (2026-12-13); amends 0002 and 0004 |

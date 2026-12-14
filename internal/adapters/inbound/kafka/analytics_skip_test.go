@@ -80,6 +80,7 @@ func TestAnalyticsConsumerAcknowledgesTheUnprojectedOwnTypesSilently(t *testing.
 		{entityInboundShipment, "InboundDiscrepancyRecorded", cloudevents.StreamAnalytics}, {entitySeller, "SellerOnboarded", cloudevents.StreamAnalytics},
 		{entitySeller, "SellerSuspended", cloudevents.StreamEvents}, {entitySeller, "SellerReinstated", cloudevents.StreamEvents},
 		{entitySeller, "SellerComplianceViolationRecorded", cloudevents.StreamAnalytics},
+		{entityInboundShipment, "InboundShipmentArrivalOverdue", cloudevents.StreamEvents},
 	} {
 		msg := kafkago.Message{Value: ownEvent(t, m.entity, m.name, m.stream, "subject-1", map[string]any{"sellerId": "seller-1"})}
 		if err := c.HandleMessage(context.Background(), msg); err != nil {

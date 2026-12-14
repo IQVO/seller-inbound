@@ -13,6 +13,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/claudioed/seller-inbound/internal/application/views"
 	"github.com/claudioed/seller-inbound/internal/domain/capacity"
 	"github.com/claudioed/seller-inbound/internal/domain/cover"
 	"github.com/claudioed/seller-inbound/internal/domain/demandcalendar"
@@ -53,6 +54,11 @@ type ShipmentRepository interface {
 	// and registers its carton SSCCs network-wide; an SSCC held by another shipment
 	// is ErrSsccTaken and nothing is saved.
 	Save(ctx context.Context, s *inboundshipment.Shipment) error
+	// ListOverdueCandidates returns at most limit SHIPPED shipments never
+	// flagged overdue that shipped strictly before shippedBefore, ordered by
+	// (shippedAt, id) and strictly after the cursor (a zero cursor starts from
+	// the beginning). ADR 0025.
+	ListOverdueCandidates(ctx context.Context, shippedBefore time.Time, after views.OverdueCandidate, limit int) ([]views.OverdueCandidate, error)
 }
 
 // NodeViewRepository stores the NodeInboundView read model (upsert, no version).

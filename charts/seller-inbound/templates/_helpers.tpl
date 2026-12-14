@@ -97,6 +97,8 @@ RECEIPT_CONSUMER_GROUP: {{ .Values.config.receiptConsumerGroup | quote }}
 SOURCING_CONSUMER_GROUP: {{ .Values.config.sourcingConsumerGroup | quote }}
 SSCC_COMPANY_PREFIX: {{ .Values.config.ssccCompanyPrefix | quote }}
 OUTBOX_MAX_ATTEMPTS: {{ .Values.config.outboxMaxAttempts | quote }}
+SHIPMENT_ARRIVAL_GRACE: {{ .Values.config.shipmentArrivalGrace | quote }}
+SHIPMENT_OVERDUE_SWEEP_INTERVAL: {{ .Values.config.shipmentOverdueSweepInterval | quote }}
 {{- with .Values.config.outboxRelayInterval }}
 OUTBOX_RELAY_INTERVAL: {{ . | quote }}
 {{- end }}

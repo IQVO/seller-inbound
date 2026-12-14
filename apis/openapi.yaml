@@ -33,7 +33,7 @@ info:
       `validation-failed` 422, plus one slug per model `Err...` name.
     - Suspending a suspended seller and reinstating an active one answer `200` with the account and publish no event (ADR 0002 A3). Every other command finds the state it
       needs or answers `illegal-transition`.
-    - Events (AsyncAPI `apis/asyncapi.yaml`): thirteen types. `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `PlacementPlanSuggested`, `FastAssortmentSuggested`, `SellerSuspended` and `SellerReinstated` go only to the events topic; the other six (`SellerOnboarded`, `InboundPlanConfirmed`, `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`, `DemandForecastScored`, `SellerItemCoverChanged`) go to the analytics topic.
+    - Events (AsyncAPI `apis/asyncapi.yaml`): fifteen types. `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `InboundShipmentArrivalOverdue`, `PlacementPlanSuggested`, `FastAssortmentSuggested`, `SellerSuspended` and `SellerReinstated` go only to the events topic; the other seven (`SellerOnboarded`, `InboundPlanConfirmed`, `InboundPlacementConfirmed`, `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`, `DemandForecastScored`, `SellerItemCoverChanged`) go to the analytics topic.
   contact:
     name: seller-inbound maintainers
     url: https://github.com/IQVO/seller-inbound
@@ -2811,6 +2811,11 @@ components:
           type: string
           format: date-time
           example: '2026-10-24T13:00:00Z'
+        arrivalOverdueAt:
+          type: string
+          format: date-time
+          description: When the arrival of the SHIPPED shipment was flagged overdue (ADR 0025); absent when it never was. The shipment stays SHIPPED, a later receipt is still accepted, and the value is kept after that receipt (history), so a CLOSED shipment can carry it.
+          example: '2026-10-29T13:15:00Z'
     Label:
       type: object
       description: The data a printer needs for one carton label.

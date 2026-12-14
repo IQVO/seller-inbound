@@ -21,7 +21,7 @@ info:
     Event catalog for the **seller-inbound** bounded context of the retail network (partner tier): the seller-facing front door for stock coming into the network.
     The REST contract is `apis/openapi.yaml`.
 
-    **Published.** Fourteen types. `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `PlacementPlanSuggested`, `FastAssortmentSuggested`, `SellerSuspended` and `SellerReinstated` go ONLY to `retailnetwork.seller-inbound.events` (the seller status events are integration facts since ADR 0013); the other seven (`SellerOnboarded`, `InboundPlanConfirmed`, `InboundPlacementConfirmed`, `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`, `DemandForecastScored`, `SellerItemCoverChanged`) go ONLY to `retailnetwork.seller-inbound.analytics` (the model marks them analytics only). Every event leaves through a **transactional outbox**: the aggregate row and the already-encoded events are written in ONE database transaction and an always-on relay drains them to Kafka (at-least-once; the CloudEvents `id` is stored with the outbox row, so a retry republishes the same `id`).
+    **Published.** Fifteen types. `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `InboundShipmentArrivalOverdue`, `PlacementPlanSuggested`, `FastAssortmentSuggested`, `SellerSuspended` and `SellerReinstated` go ONLY to `retailnetwork.seller-inbound.events` (the seller status events are integration facts since ADR 0013); the other seven (`SellerOnboarded`, `InboundPlanConfirmed`, `InboundPlacementConfirmed`, `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`, `DemandForecastScored`, `SellerItemCoverChanged`) go ONLY to `retailnetwork.seller-inbound.analytics` (the model marks them analytics only). Every event leaves through a **transactional outbox**: the aggregate row and the already-encoded events are written in ONE database transaction and an always-on relay drains them to Kafka (at-least-once; the CloudEvents `id` is stored with the outbox row, so a retry republishes the same `id`).
 
     **Consumed.** Eleven types from four producers (ADR 0003, ADR 0012): node-topology `NodeRegistered`, `NodeOperationalProfileDeclared`, `NodeActivated`, `NodeSuspended`, `NodeRetired` (local NodeInboundView); offer-availability `CatalogItemPackagingDeclared`, `CatalogItemPackLevelRetired` (local CatalogPackagingView), `ListingAvailabilityChanged` (DemandHeatView, the declared-availability half); order-sourcing `FulfillmentReleasedToNode`, `FulfillmentCancelled` (DemandHeatView, the demand half); vendor-connectivity `InboundReceiptSubmitted`. Each is deduplicated on the CloudEvents `id` in the `processed_events` inbox table and dispatched on the full `type`; a message that is not a valid CloudEvents 1.0 envelope is skipped with a WARN and a type this context does not act on is ignored (both are committed past). `data` is decoded tolerantly (unknown fields are ignored). Offsets are committed only after the handler succeeded; a transient failure retries the same message with capped exponential backoff, and a payload that can never be applied (a value the domain refuses, a forbidden transition, an unknown shipment) or an exhausted retry budget is dead-lettered to `<topic>.dlq` with the headers `x-dlq-source-topic`, `x-dlq-source-partition`, `x-dlq-source-offset`, `x-dlq-error` and `x-dlq-failed-at`. The consumed `data` below lists only the fields this context relies on. There are no synchronous calls to any neighbour.
 
@@ -41,7 +41,7 @@ channels:
   sellerInboundEvents:
     address: retailnetwork.seller-inbound.events
     title: seller-inbound integration topic
-    description: This service's integration topic, written by the outbox relay; key = subject. Carries the three shipment events other contexts consume, the seller status events SellerSuspended and SellerReinstated (consumed by offer-availability, ADR 0013) plus PlacementPlanSuggested (analytics only in v1, ADR 0012) and FastAssortmentSuggested (ADR 0020). Every message carries the CloudEvents content-type header.
+    description: This service's integration topic, written by the outbox relay; key = subject. Carries the three shipment events other contexts consume, InboundShipmentArrivalOverdue (no consumer yet, ADR 0025), the seller status events SellerSuspended and SellerReinstated (consumed by offer-availability, ADR 0013) plus PlacementPlanSuggested (analytics only in v1, ADR 0012) and FastAssortmentSuggested (ADR 0020). Every message carries the CloudEvents content-type header.
       Dispatch on the full `type`, ignore unknown types, dedupe on `id`.
     messages:
       InboundShipmentLabelled:
@@ -50,6 +50,8 @@ channels:
         $ref: '#/components/messages/InboundShipmentShipped'
       InboundShipmentReceived:
         $ref: '#/components/messages/InboundShipmentReceived'
+      InboundShipmentArrivalOverdue:
+        $ref: '#/components/messages/InboundShipmentArrivalOverdue'
       PlacementPlanSuggested:
         $ref: '#/components/messages/PlacementPlanSuggested'
       FastAssortmentSuggested:
@@ -125,7 +127,7 @@ operations:
     title: Publish seller-inbound integration events
     summary: Publish the shipment and seller status events other contexts consume plus the placement advisory.
     description: The service sends InboundShipmentLabelled, InboundShipmentShipped, InboundShipmentReceived, SellerSuspended and SellerReinstated (ADR 0013) to `retailnetwork.seller-inbound.events`
-      through the transactional outbox, plus PlacementPlanSuggested (analytics only in v1, ADR 0012) and FastAssortmentSuggested (ADR 0020). Consumers route on the full `type`.
+      through the transactional outbox, plus InboundShipmentArrivalOverdue (ADR 0025), PlacementPlanSuggested (analytics only in v1, ADR 0012) and FastAssortmentSuggested (ADR 0020). Consumers route on the full `type`.
     tags:
     - name: inboundshipment
     - name: seller
@@ -135,6 +137,7 @@ operations:
     - $ref: '#/channels/sellerInboundEvents/messages/InboundShipmentLabelled'
     - $ref: '#/channels/sellerInboundEvents/messages/InboundShipmentShipped'
     - $ref: '#/channels/sellerInboundEvents/messages/InboundShipmentReceived'
+    - $ref: '#/channels/sellerInboundEvents/messages/InboundShipmentArrivalOverdue'
     - $ref: '#/channels/sellerInboundEvents/messages/PlacementPlanSuggested'
     - $ref: '#/channels/sellerInboundEvents/messages/FastAssortmentSuggested'
     - $ref: '#/channels/sellerInboundEvents/messages/SellerSuspended'
@@ -706,6 +709,39 @@ components:
             sellerId: seller-77
             nodeId: node-0f3a91
             shippedAt: '2026-10-24T13:00:00Z'
+    InboundShipmentArrivalOverdue:
+      name: InboundShipmentArrivalOverdue
+      x-no-consumer-reason: New exception fact (ADR 0025); no context consumes it yet (candidate readers are exception-management and node-performance). Published to the events topic so an agreed consumer can subscribe without a breaking change.
+      title: An in-transit shipment was not received by its expected arrival
+      summary: An in-transit shipment was not received by its expected arrival.
+      description: '`type` = `com.retailnetwork.partner.seller-inbound.inboundshipment.InboundShipmentArrivalOverdue`; subject and key = the aggregate root id; stream `events`. Raised once per shipment by
+        the overdue sweep (FlagOverdueShipments) when a `SHIPPED` shipment has no receipt strictly after `expectedBy` = `shippedAt` + `SHIPMENT_ARRIVAL_GRACE` (default 120h; the model carries no estimated
+        arrival). `detectedAt` is the sweep instant. The shipment stays `SHIPPED`; a later vendor receipt is accepted as before and `InboundShipmentReceived` carries nothing new.'
+      contentType: application/cloudevents+json
+      tags:
+      - name: inboundshipment
+      payload:
+        $ref: '#/components/schemas/InboundShipmentArrivalOverdueEvent'
+      examples:
+      - name: inboundShipmentArrivalOverdue
+        summary: A shipment five days in transit without a receipt.
+        payload:
+          specversion: '1.0'
+          id: 7b1e4c2d-3f5a-4e6b-9c8d-2a1f0e3d4c5b
+          source: /retailnetwork/seller-inbound
+          type: com.retailnetwork.partner.seller-inbound.inboundshipment.InboundShipmentArrivalOverdue
+          subject: shp-0f3a91
+          time: '2026-10-29T13:15:00Z'
+          datacontenttype: application/json
+          dataschema: urn:retailnetwork:seller-inbound:events:InboundShipmentArrivalOverdue:v1
+          data:
+            shipmentId: shp-0f3a91
+            planId: pln-0f3a91
+            sellerId: seller-77
+            nodeId: node-0f3a91
+            shippedAt: '2026-10-24T13:00:00Z'
+            expectedBy: '2026-10-29T13:00:00Z'
+            detectedAt: '2026-10-29T13:15:00Z'
     InboundShipmentReceived:
       name: InboundShipmentReceived
       title: The vendor's receipt closed the shipment
@@ -1777,6 +1813,41 @@ components:
               nodeId:
                 type: string
               shippedAt:
+                type: string
+                format: date-time
+    InboundShipmentArrivalOverdueEvent:
+      allOf:
+      - $ref: '#/components/schemas/CloudEventEnvelope'
+      - type: object
+        properties:
+          data:
+            type: object
+            required:
+            - shipmentId
+            - planId
+            - sellerId
+            - nodeId
+            - shippedAt
+            - expectedBy
+            - detectedAt
+            properties:
+              shipmentId:
+                type: string
+              planId:
+                type: string
+              sellerId:
+                type: string
+              nodeId:
+                type: string
+                description: The destination node of the shipment.
+              shippedAt:
+                type: string
+                format: date-time
+              expectedBy:
+                type: string
+                format: date-time
+                description: shippedAt + SHIPMENT_ARRIVAL_GRACE.
+              detectedAt:
                 type: string
                 format: date-time
     InboundShipmentReceivedEvent:

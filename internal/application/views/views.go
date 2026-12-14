@@ -98,6 +98,8 @@ type Shipment struct {
 	LabelledAt time.Time
 	ShippedAt  time.Time
 	ReceivedAt time.Time
+	// ArrivalOverdueAt is when the arrival was flagged overdue (zero = never, ADR 0025).
+	ArrivalOverdueAt time.Time
 }
 
 // AddedCarton answers AddCarton: the stored carton and whether the network
@@ -304,4 +306,11 @@ type FastAssortmentCoverage struct {
 	OrdersWholeInPlanAtNode int
 	HitRate                 *float64
 	CompletedOrderShare     *float64
+}
+
+// OverdueCandidate is one row of the overdue sweep's keyset page and its
+// cursor (ADR 0025): a SHIPPED shipment and when it shipped.
+type OverdueCandidate struct {
+	ShipmentID string
+	ShippedAt  time.Time
 }

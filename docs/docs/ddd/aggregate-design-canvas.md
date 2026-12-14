@@ -104,9 +104,10 @@ Source: `internal/domain/inboundshipment/{shipment,carton,receipt}.go`.
 | At most 1000 cartons, 100 content lines per carton, lot at most 20 characters | `ErrValidation` |
 | A receipt closes nothing twice: the first answer for a carton is final and a receipt for a closed shipment is a no-op | none |
 
-**Commands:** `CreateInboundShipment`, `AddCarton`, `LabelShipment`, `ShipInboundShipment`, and `RecordReceipt` (invoked by
-the consumer use case `ApplyInboundReceipt`).
-**Events:** `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`,
+**Commands:** `CreateInboundShipment`, `AddCarton`, `LabelShipment`, `ShipInboundShipment`, `RecordReceipt` (invoked by
+the consumer use case `ApplyInboundReceipt`) and `MarkArrivalOverdue` (invoked by the timer use case
+`FlagOverdueShipments`, ADR 0025: only on `SHIPPED`, once, strictly after `shippedAt` + grace; the state stays `SHIPPED`).
+**Events:** `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `InboundShipmentArrivalOverdue`,
 `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`.
 **Throughput:** medium; cartons dominate. **Size:** one row per shipment, its cartons and unexpected SSCCs in JSONB
 columns, retained for audit.

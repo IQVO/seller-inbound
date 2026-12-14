@@ -87,6 +87,11 @@ func TestEncoder_GoldenWireFormatOfEveryPublishedEvent(t *testing.T) {
 		{inboundshipment.InboundShipmentShipped{Header: hdr(), ShipmentID: "shp-1", PlanID: "pln-1", SellerID: "S-1", NodeID: "n-1"},
 			"inboundshipment", "InboundShipmentShipped", "shp-1", "events", TopicEvents,
 			`{"shipmentId":"shp-1","planId":"pln-1","sellerId":"S-1","nodeId":"n-1","shippedAt":"2026-10-24T13:00:00Z"}`},
+		{inboundshipment.InboundShipmentArrivalOverdue{Header: hdr(), ShipmentID: "shp-1", PlanID: "pln-1", SellerID: "S-1", NodeID: "n-1",
+			ShippedAt: t0.Add(-121 * time.Hour), ExpectedBy: t0.Add(-time.Hour)},
+			"inboundshipment", "InboundShipmentArrivalOverdue", "shp-1", "events", TopicEvents,
+			`{"shipmentId":"shp-1","planId":"pln-1","sellerId":"S-1","nodeId":"n-1","shippedAt":"2026-10-19T12:00:00Z",` +
+				`"expectedBy":"2026-10-24T12:00:00Z","detectedAt":"2026-10-24T13:00:00Z"}`},
 		{inboundshipment.InboundShipmentReceived{Header: hdr(), ShipmentID: "shp-1", SellerID: "S-1", NodeID: "n-1", Status: inboundshipment.ClosedWithDiscrepancy,
 			Cartons:    []inboundshipment.ReceivedCarton{{SSCC: sscc1, Status: inboundshipment.StatusDamaged}},
 			ReceivedAt: t0.Add(-time.Hour)}, "inboundshipment", "InboundShipmentReceived", "shp-1", "events", TopicEvents,
