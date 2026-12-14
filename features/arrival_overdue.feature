@@ -28,9 +28,10 @@ Feature: An in-transit shipment past its expected arrival is flagged overdue
     And the arrival overdue sweep flags 0 shipments
     When I send GET "/inbound-shipments/{shipment}"
     Then the response field "state" is "SHIPPED"
+    And the response field "arrivalOverdueAt" is "2026-10-30T13:00:00Z"
     And the outbox event types are "SellerOnboarded, InboundPlanConfirmed, InboundShipmentLabelled, InboundShipmentShipped, InboundShipmentArrivalOverdue"
 
-  Scenario: A late receipt after the flag still closes the shipment
+  Scenario: A late receipt after the flag still closes the shipment and the flag is kept
     When the service clock advances 6 days
     And the arrival overdue sweep flags 1 shipment
     And the vendor reports this receipt of the shipment:
@@ -39,4 +40,5 @@ Feature: An in-transit shipment past its expected arrival is flagged overdue
       """
     And I send GET "/inbound-shipments/{shipment}"
     Then the response field "state" is "CLOSED"
+    And the response field "arrivalOverdueAt" is "2026-10-30T13:00:00Z"
     And the outbox event types are "SellerOnboarded, InboundPlanConfirmed, InboundShipmentLabelled, InboundShipmentShipped, InboundShipmentArrivalOverdue, InboundShipmentReceived"
