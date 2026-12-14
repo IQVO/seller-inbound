@@ -1,7 +1,6 @@
 package main
 
 import (
-	"strings"
 	"testing"
 	"time"
 
@@ -20,17 +19,24 @@ func TestOverdueSettingsDefaultAndParse(t *testing.T) {
 	}
 }
 
-func TestOverdueSettingsRefuseBadValues(t *testing.T) {
-	for name, bad := range map[string][]string{
-		"SHIPMENT_ARRIVAL_GRACE":          {"soon", "0", "-1h"},
-		"SHIPMENT_OVERDUE_SWEEP_INTERVAL": {"often", "-1m"},
+func TestOverdueSettingsRefuseBadValuesWithTheExactMessage(t *testing.T) {
+	grace := func(v string) string {
+		return `SHIPMENT_ARRIVAL_GRACE: "` + v + `" is not a positive Go duration (e.g. 120h)`
+	}
+	interval := func(v string) string {
+		return `SHIPMENT_OVERDUE_SWEEP_INTERVAL: "` + v + `" is not a Go duration >= 0 (e.g. 15m; 0 turns the sweep off)`
+	}
+	for _, tc := range []struct{ name, value, want string }{
+		{"SHIPMENT_ARRIVAL_GRACE", "soon", grace("soon")},
+		{"SHIPMENT_ARRIVAL_GRACE", "0", grace("0")},
+		{"SHIPMENT_ARRIVAL_GRACE", "-1h", grace("-1h")},
+		{"SHIPMENT_OVERDUE_SWEEP_INTERVAL", "often", interval("often")},
+		{"SHIPMENT_OVERDUE_SWEEP_INTERVAL", "-1m", interval("-1m")},
 	} {
-		for _, v := range bad {
-			env := validEnv()
-			env[name] = v
-			if _, err := loadRuntime(lookup(env)); err == nil || !strings.Contains(err.Error(), name) {
-				t.Fatalf("%s=%q: err %v, want a boot error naming it", name, v, err)
-			}
+		env := validEnv()
+		env[tc.name] = tc.value
+		if _, err := loadRuntime(lookup(env)); err == nil || err.Error() != tc.want {
+			t.Fatalf("%s=%q: err %v, want %q", tc.name, tc.value, err, tc.want)
 		}
 	}
 }

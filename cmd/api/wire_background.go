@@ -57,6 +57,19 @@ func startBackground(ad adapters, rt runtimeEnv, svc *usecases.Service, logger *
 			return postgres.PurgeIdempotencyKeys(ctx, ad.pool, time.Now().Add(-inboundhttp.IdempotencyTTL))
 		})
 	}()
+	workers = append(workers, startOptionalLoops(ctx, logger, rt, svc)...)
+	return workers, func() {
+		stop()
+		for _, closeFn := range closers {
+			_ = closeFn()
+		}
+	}
+}
+
+// startOptionalLoops starts every loop optionalLoops turns on and returns
+// their workers; each stops when ctx is cancelled.
+func startOptionalLoops(ctx context.Context, logger *slog.Logger, rt runtimeEnv, svc *usecases.Service) []*worker {
+	var workers []*worker
 	for _, l := range optionalLoops(rt, svc) {
 		w := &worker{name: l.name, done: make(chan struct{})}
 		workers = append(workers, w)
@@ -65,12 +78,7 @@ func startBackground(ad adapters, rt runtimeEnv, svc *usecases.Service, logger *
 			runLoop(ctx, logger, l.name, l.interval, l.fn)
 		}()
 	}
-	return workers, func() {
-		stop()
-		for _, closeFn := range closers {
-			_ = closeFn()
-		}
-	}
+	return workers
 }
 
 // loopSpec is one optional background loop: its name, tick and pass.
