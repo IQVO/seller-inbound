@@ -39,7 +39,7 @@ came: it stayed in transit forever, silently. The model carries no estimated arr
 
 ## Consequences
 
-- Published types: fifteen. The shipment view carries `arrivalOverdueAt` in the application layer.
+- Published types: fifteen (held by `published_count_test.go`). `GET /inbound-shipments/{shipmentId}` carries the optional `arrivalOverdueAt`.
 - Two new environment variables, both boot-validated (an error names the variable) and rendered by the chart at the
   binary defaults.
 - A consumer that wants to chase a late seller subscribes to the new type without a breaking change.
