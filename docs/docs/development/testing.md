@@ -14,7 +14,7 @@ The pyramid as it stands on `develop`. Everything except `make integration` runs
 | --- | --- | --- | --- |
 | Unit (domain, application, adapters) | `internal/domain/**`, `internal/application/**`, `internal/adapters/**`, `internal/bootretry`, `cmd/*/main_test.go` | about 89 `_test.go` files, 12 of them `*_integration_test.go` | `make test` |
 | HTTP handler tests (no database) | `internal/adapters/inbound/http/*_test.go` | readiness, NUL rejection, idempotency capture, scorecard, telemetry, handlers | `make test` |
-| BDD acceptance (godog) | `features/*.feature` | **16 feature files, 184 scenario definitions, 238 executed** | `make bdd` (also part of `make test`) |
+| BDD acceptance (godog) | `features/*.feature` | **16 feature files, 185 scenario definitions, 239 executed** | `make bdd` (also part of `make test`) |
 | Integration (testcontainers) | files tagged `integration`: `cmd/api/e2e_integration_test.go`, `cmd/mcp`, `cmd/a2a`, `internal/adapters/outbound/{postgres,outbox,kafka}`, `internal/adapters/inbound/kafka` | 12 `*_integration_test.go` files | `make integration` |
 | Contract | event catalogue vs `apis/asyncapi.yaml`, MCP tool registry golden file, CloudEvents encoder/decoder, Spectral lint of both specs | see below | `make arch-test`, `make test`, CI `api-lint` |
 | Mutation | `internal/domain/**` with gremlins | thresholds in `.gremlins.yaml` | `make mutation`, `make mutation-full` |
@@ -55,8 +55,8 @@ is tagged `@known-bug` any more (see below).
 | `features/scorecard_rules.feature` | 11 | 21 |
 | `features/seller_inbound_performance.feature` | 9 | 9 |
 | `features/arrival_overdue.feature` | 3 | 3 |
-| `features/receipt_stall.feature` | 4 | 4 |
-| **Total** | **184** | **238** |
+| `features/receipt_stall.feature` | 5 | 5 |
+| **Total** | **185** | **239** |
 
 The first six files are the original suite, written from the OpenAPI contract. The `*_rules` files pin the documented
 rules, invariants, caps, state edges and failure modes (seller account, plan lines and GTINs, carton and SSCC rules,

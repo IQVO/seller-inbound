@@ -120,22 +120,66 @@ func TestAReceiptWithProgressClearsTheStallAndARestallFlagsAgain(t *testing.T) {
 	if !s.ReceiptStalledAt().Equal(at(60)) || !s.LastReceiptAt().Equal(at(2)) {
 		t.Fatalf("no-progress receipt: stalledAt %v last %v", s.ReceiptStalledAt(), s.LastReceiptAt())
 	}
-	// An unmanifested carton at the dock is receiving activity.
-	if _, err := s.RecordReceipt(Receipt{NodeID: "node-1", ReceivedAt: at(80), Cartons: []ReceiptCarton{
-		{SSCC: mustSSCC(t, 9), Status: StatusUnexpected},
-	}}, at(80)); err != nil || s.State() != Receiving {
-		t.Fatalf("progress receipt: %v state %s", err, s.State())
+	o, oa, _, og1, _ := scannedOnlyShipment(t)
+	if _, err := o.MarkReceiptStalled(stallGrace, at(60)); err != nil {
+		t.Fatal(err)
 	}
-	if !s.ReceiptStalledAt().IsZero() || !s.LastReceiptAt().Equal(at(80)) {
-		t.Fatalf("progress receipt: stalledAt %v last %v", s.ReceiptStalledAt(), s.LastReceiptAt())
+	// The first answer of manifest carton A is progress.
+	if _, err := o.RecordReceipt(Receipt{NodeID: "node-1", ReceivedAt: at(80), Cartons: []ReceiptCarton{
+		{SSCC: oa, Status: StatusReceived, Items: []ReceiptItem{{GTIN: og1, QtyEaches: 12}}},
+	}}, at(80)); err != nil || o.State() != Receiving {
+		t.Fatalf("progress receipt: %v state %s", err, o.State())
 	}
-	if _, err := s.MarkReceiptStalled(stallGrace, at(128)); !errors.Is(err, ErrReceiptNotStalled) {
+	if !o.ReceiptStalledAt().IsZero() || !o.LastReceiptAt().Equal(at(80)) {
+		t.Fatalf("progress receipt: stalledAt %v last %v", o.ReceiptStalledAt(), o.LastReceiptAt())
+	}
+	if _, err := o.MarkReceiptStalled(stallGrace, at(128)); !errors.Is(err, ErrReceiptNotStalled) {
 		t.Fatalf("within the new grace: %v", err)
 	}
-	evs, err := s.MarkReceiptStalled(stallGrace, at(129))
+	evs, err := o.MarkReceiptStalled(stallGrace, at(129))
 	if err != nil || len(evs) != 1 || !evs[0].(InboundShipmentArrivalOverdue).LastReceiptAt.Equal(at(80)) {
 		t.Fatalf("re-stall: %v %v", evs, err)
 	}
+}
+
+// An unmanifested carton answers no manifest carton and reduces nothing
+// outstanding: it neither moves the receipt clock nor clears a stall, so
+// repeated stray scans cannot hide the missing freight.
+func TestAnUnmanifestedCartonIsNoReceivingProgress(t *testing.T) {
+	s, _, _, _, _ := receivingShipment(t)
+	if _, err := s.RecordReceipt(Receipt{NodeID: "node-1", ReceivedAt: at(20), Cartons: []ReceiptCarton{
+		{SSCC: mustSSCC(t, 8), Status: StatusUnexpected},
+	}}, at(20)); err != nil || s.State() != Receiving || !s.LastReceiptAt().Equal(at(2)) {
+		t.Fatalf("a stray scan before the stall moved the clock: %v last %v", err, s.LastReceiptAt())
+	}
+	if _, err := s.MarkReceiptStalled(stallGrace, at(60)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RecordReceipt(Receipt{NodeID: "node-1", ReceivedAt: at(80), Cartons: []ReceiptCarton{
+		{SSCC: mustSSCC(t, 9), Status: StatusUnexpected},
+	}}, at(80)); err != nil || s.State() != Receiving {
+		t.Fatalf("stray scan: %v state %s", err, s.State())
+	}
+	if !s.ReceiptStalledAt().Equal(at(60)) || !s.LastReceiptAt().Equal(at(2)) {
+		t.Fatalf("a stray scan cleared the stall: stalledAt %v last %v", s.ReceiptStalledAt(), s.LastReceiptAt())
+	}
+	if _, err := s.MarkReceiptStalled(stallGrace, at(90)); !errors.Is(err, shared.ErrIllegalTransition) {
+		t.Fatalf("still flagged once: %v", err)
+	}
+}
+
+// scannedOnlyShipment is shippedShipment whose first receipt (t0+2h) records
+// only a carton the manifest does not list: RECEIVING, both manifest cartons
+// open, the clock started by that first receipt.
+func scannedOnlyShipment(t *testing.T) (*Shipment, string, string, string, string) {
+	t.Helper()
+	s, a, b, g1, g2 := shippedShipment(t)
+	if _, err := s.RecordReceipt(Receipt{NodeID: "node-1", ReceivedAt: at(2), Cartons: []ReceiptCarton{
+		{SSCC: mustSSCC(t, 7), Status: StatusUnexpected},
+	}}, at(2)); err != nil || s.State() != Receiving || !s.LastReceiptAt().Equal(at(2)) {
+		t.Fatalf("first receipt: %v state %s", err, s.State())
+	}
+	return s, a, b, g1, g2
 }
 
 func TestClosingAStalledShipmentClearsTheStall(t *testing.T) {
@@ -220,9 +264,9 @@ func TestRestoreChecksTheReceiptInstants(t *testing.T) {
 		t.Fatalf("stalled at the last receipt: %v", err)
 	}
 	for name, mut := range map[string]func(*Snapshot){
-		"receiving without a last receipt": func(s *Snapshot) { s.LastReceiptAt = time.Time{} },
-		"stalled before the last receipt":  func(s *Snapshot) { s.ReceiptStalledAt = at(1) },
-		"last receipt before shipping":     func(s *Snapshot) { s.LastReceiptAt, s.ReceiptStalledAt = at(0), time.Time{} },
+		"stalled before the last receipt": func(s *Snapshot) { s.ReceiptStalledAt = at(1) },
+		"stalled without a last receipt":  func(s *Snapshot) { s.LastReceiptAt = time.Time{} },
+		"last receipt before shipping":    func(s *Snapshot) { s.LastReceiptAt, s.ReceiptStalledAt = at(0), time.Time{} },
 	} {
 		bad := good
 		mut(&bad)
@@ -241,15 +285,71 @@ func TestRestoreChecksTheReceiptInstants(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
-	closed := closedSnapshot(t)
-	closed.ReceiptStalledAt = closed.LastReceiptAt
-	if _, err := Restore(closed); !errors.Is(err, shared.ErrInvalidSnapshot) {
-		t.Fatalf("closed and stalled: %v", err)
-	}
 	legacy := closedSnapshot(t)
 	legacy.LastReceiptAt = time.Time{}
 	if _, err := Restore(legacy); err != nil {
 		t.Fatalf("closed before receipts were timed: %v", err)
+	}
+}
+
+// An image before ADR 0026 writes neither receipt instant: its RECEIVING row
+// has no lastReceiptAt, and its closing write of a stalled row keeps
+// receiptStalledAt. Both load; a closed shipment is never stalled.
+func TestRestoreAcceptsWhatAnOlderImageWrites(t *testing.T) {
+	s, _, _, _, _ := receivingShipment(t)
+	untimed := s.Snapshot()
+	untimed.LastReceiptAt = time.Time{}
+	got, err := Restore(untimed)
+	if err != nil || !got.LastReceiptAt().IsZero() || got.State() != Receiving {
+		t.Fatalf("receiving without a last receipt: %v", err)
+	}
+	for _, closedAs := range []func(*testing.T) Snapshot{closedSnapshot, closedWithDiscrepancySnapshot} {
+		for _, stalledAt := range []func(Snapshot) time.Time{
+			func(c Snapshot) time.Time { return c.LastReceiptAt },
+			func(Snapshot) time.Time { return at(0) },
+		} {
+			closed := closedAs(t)
+			closed.ReceiptStalledAt = stalledAt(closed)
+			got, err = Restore(closed)
+			if err != nil || !got.ReceiptStalledAt().IsZero() || !got.Snapshot().ReceiptStalledAt.IsZero() {
+				t.Fatalf("%s and stalled: %v", closed.State, err)
+			}
+		}
+	}
+}
+
+// closedWithDiscrepancySnapshot is shippedShipment closed at t0+3h with
+// carton B damaged: CLOSED_WITH_DISCREPANCY.
+func closedWithDiscrepancySnapshot(t *testing.T) Snapshot {
+	t.Helper()
+	s, a, b, g1, _ := shippedShipment(t)
+	if _, err := s.RecordReceipt(Receipt{NodeID: "node-1", ReceivedAt: at(3), Cartons: []ReceiptCarton{
+		{SSCC: a, Status: StatusReceived, Items: []ReceiptItem{{GTIN: g1, QtyEaches: 12}}},
+		{SSCC: b, Status: StatusDamaged},
+	}}, at(3)); err != nil || s.State() != ClosedWithDiscrepancy || !s.Snapshot().Discrepant {
+		t.Fatalf("close with a discrepancy: %v state %s", err, s.State())
+	}
+	return s.Snapshot()
+}
+
+// A RECEIVING shipment without a lastReceiptAt is never stalled (its clock has
+// not started); its next receipt starts the clock, progress or not.
+func TestAnUntimedReceivingShipmentIsNotStalledUntilItsClockStarts(t *testing.T) {
+	s, a, _, g1, _ := receivingShipment(t)
+	untimed := s.Snapshot()
+	untimed.LastReceiptAt = time.Time{}
+	r, err := Restore(untimed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := r.Version()
+	if _, err := r.MarkReceiptStalled(stallGrace, at(5000)); !errors.Is(err, ErrReceiptNotStalled) || r.Version() != v || !r.ReceiptStalledAt().IsZero() {
+		t.Fatalf("untimed: %v", err)
+	}
+	if _, err := r.RecordReceipt(Receipt{NodeID: "node-1", ReceivedAt: at(70), Cartons: []ReceiptCarton{
+		{SSCC: a, Status: StatusReceived, Items: []ReceiptItem{{GTIN: g1, QtyEaches: 12}}},
+	}}, at(70)); err != nil || !r.LastReceiptAt().Equal(at(70)) {
+		t.Fatalf("a repeated answer starts the clock: %v %v", err, r.LastReceiptAt())
 	}
 }
 

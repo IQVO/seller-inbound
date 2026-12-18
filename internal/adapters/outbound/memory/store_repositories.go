@@ -139,6 +139,28 @@ func (r *ShipmentRepository) ListStalledReceiptCandidates(ctx context.Context, l
 	}, lastReceiptBefore, after, limit), nil
 }
 
+// StartReceiptClocks gives at most limit untimed RECEIVING shipments, by id,
+// lastReceiptAt = at.
+func (r *ShipmentRepository) StartReceiptClocks(ctx context.Context, at time.Time, limit int) (int, error) {
+	defer r.s.enter(ctx)()
+	var ids []inboundshipment.ID
+	for id, snap := range r.s.shipments {
+		if snap.State == inboundshipment.Receiving && snap.LastReceiptAt.IsZero() {
+			ids = append(ids, id)
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	if len(ids) > limit {
+		ids = ids[:limit]
+	}
+	for _, id := range ids {
+		snap := r.s.shipments[id]
+		snap.LastReceiptAt = at.UTC()
+		r.s.shipments[id] = snap
+	}
+	return len(ids), nil
+}
+
 // candidates is one keyset page: the shipments pick admits whose instant is
 // before the bound, ordered by (instant, id), after the cursor.
 func (r *ShipmentRepository) candidates(pick func(inboundshipment.Snapshot) (time.Time, bool), before time.Time, after views.OverdueCandidate, limit int) []views.OverdueCandidate {

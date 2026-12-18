@@ -133,8 +133,17 @@ func build(s Snapshot) (*Shipment, error) {
 		cartons: cloneCartons(s.Cartons), unexpected: append([]string(nil), s.Unexpected...), discrepant: s.Discrepant,
 		createdAt: s.CreatedAt.UTC(), labelledAt: shared.UTC(s.LabelledAt), shippedAt: shared.UTC(s.ShippedAt),
 		receivedAt: shared.UTC(s.ReceivedAt), arrivalOverdueAt: shared.UTC(s.ArrivalOverdueAt),
-		lastReceiptAt: shared.UTC(s.LastReceiptAt), receiptStalledAt: shared.UTC(s.ReceiptStalledAt), version: s.Version,
+		lastReceiptAt: shared.UTC(s.LastReceiptAt), receiptStalledAt: openStall(s), version: s.Version,
 	}, nil
+}
+
+// openStall is the snapshot's receiptStalledAt, zero once the shipment is
+// closed: a closed shipment is never stalled (ADR 0026).
+func openStall(s Snapshot) time.Time {
+	if s.State == Closed || s.State == ClosedWithDiscrepancy {
+		return time.Time{}
+	}
+	return shared.UTC(s.ReceiptStalledAt)
 }
 
 func checkValues(s Snapshot) error {

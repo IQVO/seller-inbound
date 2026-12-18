@@ -2819,12 +2819,12 @@ components:
         lastReceiptAt:
           type: string
           format: date-time
-          description: When receiving of the shipment last made progress, i.e. a vendor receipt answered a carton for the first time (ADR 0026); absent before the first receipt, and on a shipment closed before this instant was recorded.
+          description: When receiving of the shipment last made progress, i.e. a vendor receipt answered a manifest carton for the first time (ADR 0026; a carton the manifest does not list is no progress); its first receipt sets it whatever it answers. Absent before the first receipt, on a shipment closed before this instant was recorded, and briefly on a RECEIVING shipment an older release wrote until the overdue sweep starts its clock.
           example: '2026-10-26T09:00:00Z'
         receiptStalledAt:
           type: string
           format: date-time
-          description: When the overdue sweep flagged the receipt of the RECEIVING shipment stalled - no receiving progress for SHIPMENT_RECEIPT_STALL_GRACE (ADR 0026); absent when it is not stalled. The next receipt that makes progress clears it, closing clears it, and nothing is closed automatically.
+          description: When the overdue sweep flagged the receipt of the RECEIVING shipment stalled - no receiving progress for SHIPMENT_RECEIPT_STALL_GRACE (ADR 0026); absent when it is not stalled. The next receipt that answers a manifest carton for the first time clears it (a carton the manifest does not list does not), closing clears it, and nothing is closed automatically.
           example: '2026-10-28T09:15:00Z'
     Label:
       type: object

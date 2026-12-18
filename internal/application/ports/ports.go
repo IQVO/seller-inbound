@@ -64,6 +64,11 @@ type ShipmentRepository interface {
 	// lastReceiptBefore, ordered by (lastReceiptAt, id) and strictly after the
 	// cursor; a candidate's Since is its lastReceiptAt. ADR 0026.
 	ListStalledReceiptCandidates(ctx context.Context, lastReceiptBefore time.Time, after views.OverdueCandidate, limit int) ([]views.OverdueCandidate, error)
+	// StartReceiptClocks sets lastReceiptAt = at on at most limit RECEIVING
+	// shipments that have none (rows an image before ADR 0026 wrote) and
+	// returns how many it set. It touches nothing else, not the version, so
+	// it never conflicts with a concurrent write.
+	StartReceiptClocks(ctx context.Context, at time.Time, limit int) (int, error)
 }
 
 // NodeViewRepository stores the NodeInboundView read model (upsert, no version).

@@ -52,12 +52,15 @@ func (s *Service) FlagOverdueShipments(ctx context.Context) (OverdueSweep, error
 		mark: func(sh *inboundshipment.Shipment, now time.Time) ([]shared.Event, error) {
 			return sh.MarkArrivalOverdue(s.cfg.ArrivalGrace, now)
 		}})
+	// Rows an older image moved to RECEIVING have no receipt clock: start it
+	// now (a full grace from here), a bounded batch per pass (ADR 0026).
+	_, clockErr := s.d.Shipments.StartReceiptClocks(ctx, s.d.Clock.Now().UTC(), s.cfg.OverdueSweepPage)
 	stalled, stallErr := s.sweepPage(ctx, overduePage{cursor: &s.stalled, list: s.d.Shipments.ListStalledReceiptCandidates, grace: s.cfg.ReceiptStallGrace,
 		mark: func(sh *inboundshipment.Shipment, now time.Time) ([]shared.Event, error) {
 			return sh.MarkReceiptStalled(s.cfg.ReceiptStallGrace, now)
 		}})
 	out := OverdueSweep{Flagged: transit.Flagged + stalled.Flagged, Skipped: transit.Skipped + stalled.Skipped}
-	return out, errors.Join(err, stallErr)
+	return out, errors.Join(err, clockErr, stallErr)
 }
 
 // sweepPage flags one page. After a full page the next pass resumes after its

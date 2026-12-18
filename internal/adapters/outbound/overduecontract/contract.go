@@ -38,6 +38,7 @@ func Run(t *testing.T, newEnv func(t *testing.T) Env) {
 	})
 	t.Run("a cursor inside a shippedAt tie resumes at the next id", func(t *testing.T) { cursorInsideATie(t, newEnv(t).Shipments) })
 	runStalled(t, newEnv)
+	runReceiptClocks(t, newEnv)
 }
 
 func must(t *testing.T, err error) {

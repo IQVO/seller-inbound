@@ -160,6 +160,24 @@ func (r *ShipmentRepo) ListStalledReceiptCandidates(ctx context.Context, lastRec
 		ORDER BY last_receipt_at, shipment_id LIMIT $4`, lastReceiptBefore, after, limit)
 }
 
+// StartReceiptClocks is the bounded clock start of untimed RECEIVING rows
+// (ADR 0026), served by the partial index inbound_shipments_untimed_receiving.
+// The row is re-checked under its lock, so a concurrent write that set the
+// clock wins.
+func (r *ShipmentRepo) StartReceiptClocks(ctx context.Context, at time.Time, limit int) (int, error) {
+	tag, err := queryFor(ctx, r.pool).Exec(ctx, `
+		WITH batch AS MATERIALIZED (
+			SELECT shipment_id FROM inbound_shipments
+			WHERE state = 'RECEIVING' AND last_receipt_at IS NULL
+			ORDER BY shipment_id LIMIT $2 FOR UPDATE SKIP LOCKED)
+		UPDATE inbound_shipments s SET last_receipt_at = $1 FROM batch
+		WHERE s.shipment_id = batch.shipment_id AND s.state = 'RECEIVING' AND s.last_receipt_at IS NULL`, at, limit)
+	if err != nil {
+		return 0, err
+	}
+	return int(tag.RowsAffected()), nil
+}
+
 // candidates runs one keyset page query: $1 the bound, $2/$3 the cursor, $4
 // the limit; each row is (shipment_id, the instant the grace runs from).
 func (r *ShipmentRepo) candidates(ctx context.Context, sql string, before time.Time, after views.OverdueCandidate, limit int) ([]views.OverdueCandidate, error) {

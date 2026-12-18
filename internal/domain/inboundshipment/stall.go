@@ -65,6 +65,9 @@ func (s *Shipment) MarkReceiptStalled(grace time.Duration, now time.Time) ([]sha
 		return nil, shared.Invalid("the receipt stall grace must be positive, got %s", grace)
 	}
 	now = now.UTC()
+	if s.lastReceiptAt.IsZero() {
+		return nil, fmt.Errorf("%w: the receipt clock has not started", ErrReceiptNotStalled)
+	}
 	expected := s.lastReceiptAt.Add(grace)
 	if !now.After(expected) {
 		return nil, fmt.Errorf("%w: next receipt expected by %s", ErrReceiptNotStalled, expected.Format(time.RFC3339))
@@ -85,9 +88,11 @@ func (s *Shipment) overdueEvent(phase Phase, expected, now time.Time) InboundShi
 }
 
 // noteReceipt runs after a receipt was applied: progress (a manifest carton
-// answered, or a carton the manifest does not list recorded, for the first
-// time) moves lastReceiptAt and clears a stall. The first receipt always
-// starts the clock, so a RECEIVING shipment has a lastReceiptAt.
+// answered for the first time) moves lastReceiptAt and clears a stall. A
+// carton the manifest does not list is no progress: it reduces nothing
+// outstanding, and counting it would let repeated stray scans hide lost
+// freight. A receipt on a shipment without a clock (its first receipt, or a
+// row an older image wrote) starts the clock, progress or not.
 func (s *Shipment) noteReceipt(answeredBefore int, at time.Time) {
 	if s.answered() == answeredBefore && !s.lastReceiptAt.IsZero() {
 		return
@@ -95,10 +100,9 @@ func (s *Shipment) noteReceipt(answeredBefore int, at time.Time) {
 	s.lastReceiptAt, s.receiptStalledAt = at, time.Time{}
 }
 
-// answered counts the manifest cartons with an answer plus the recorded
-// cartons the manifest does not list.
+// answered counts the manifest cartons with an answer.
 func (s *Shipment) answered() int {
-	n := len(s.unexpected)
+	n := 0
 	for _, c := range s.cartons {
 		if c.Receipt != "" {
 			n++
@@ -144,24 +148,24 @@ func (s *Shipment) outstanding() Outstanding {
 	return Outstanding{OpenCartons: open, Lines: lines}
 }
 
-// checkReceiptInstants: a RECEIVING shipment has a lastReceiptAt, not before
-// it shipped; a shipment not yet receiving has none; a stall flag needs a
-// RECEIVING shipment and is not before its last receipt. A closed shipment may
-// carry a lastReceiptAt (none when it closed before receipts were timed).
+// checkReceiptInstants: a RECEIVING shipment's lastReceiptAt is not before it
+// shipped, and may be absent when an image before ADR 0026 wrote the row (the
+// overdue sweep starts its clock); a shipment not yet receiving has none; a
+// stall flag needs a RECEIVING shipment with a lastReceiptAt and is not before
+// it. A closed shipment may carry a lastReceiptAt (none when it closed before
+// receipts were timed); its receiptStalledAt is dropped by build, because an
+// older image closes a stalled row without clearing it.
 func checkReceiptInstants(s Snapshot) error {
 	switch s.State {
 	case Receiving:
-		if s.LastReceiptAt.IsZero() || s.LastReceiptAt.Before(s.ShippedAt) {
-			return errors.New("a RECEIVING shipment needs a lastReceiptAt not before shippedAt")
+		if !s.LastReceiptAt.IsZero() && s.LastReceiptAt.Before(s.ShippedAt) {
+			return errors.New("lastReceiptAt cannot be before shippedAt")
 		}
-		if !s.ReceiptStalledAt.IsZero() && s.ReceiptStalledAt.Before(s.LastReceiptAt) {
-			return errors.New("receiptStalledAt cannot be before lastReceiptAt")
+		if !s.ReceiptStalledAt.IsZero() && (s.LastReceiptAt.IsZero() || s.ReceiptStalledAt.Before(s.LastReceiptAt)) {
+			return errors.New("receiptStalledAt needs a lastReceiptAt and cannot be before it")
 		}
 		return nil
 	case Closed, ClosedWithDiscrepancy:
-		if !s.ReceiptStalledAt.IsZero() {
-			return errors.New("a closed shipment is not stalled")
-		}
 		return nil
 	default:
 		if !s.LastReceiptAt.IsZero() || !s.ReceiptStalledAt.IsZero() {
