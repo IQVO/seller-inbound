@@ -66,6 +66,10 @@ type Shipment struct {
 	receivedAt time.Time
 	// arrivalOverdueAt is when the arrival was flagged overdue (ADR 0025).
 	arrivalOverdueAt time.Time
+	// lastReceiptAt is when receiving last made progress; receiptStalledAt
+	// when the current stall was flagged (ADR 0026).
+	lastReceiptAt    time.Time
+	receiptStalledAt time.Time
 	version          int64
 }
 
@@ -85,6 +89,10 @@ type Snapshot struct {
 	ReceivedAt time.Time
 	// ArrivalOverdueAt is optional: zero when the arrival was never overdue.
 	ArrivalOverdueAt time.Time
+	// LastReceiptAt is required in RECEIVING and optional once closed;
+	// ReceiptStalledAt is set only on a stalled RECEIVING shipment (ADR 0026).
+	LastReceiptAt    time.Time
+	ReceiptStalledAt time.Time
 	Version          int64
 }
 
@@ -124,7 +132,8 @@ func build(s Snapshot) (*Shipment, error) {
 		id: s.ID, planID: s.PlanID, sellerID: s.SellerID, nodeID: s.NodeID, state: s.State,
 		cartons: cloneCartons(s.Cartons), unexpected: append([]string(nil), s.Unexpected...), discrepant: s.Discrepant,
 		createdAt: s.CreatedAt.UTC(), labelledAt: shared.UTC(s.LabelledAt), shippedAt: shared.UTC(s.ShippedAt),
-		receivedAt: shared.UTC(s.ReceivedAt), arrivalOverdueAt: shared.UTC(s.ArrivalOverdueAt), version: s.Version,
+		receivedAt: shared.UTC(s.ReceivedAt), arrivalOverdueAt: shared.UTC(s.ArrivalOverdueAt),
+		lastReceiptAt: shared.UTC(s.LastReceiptAt), receiptStalledAt: shared.UTC(s.ReceiptStalledAt), version: s.Version,
 	}, nil
 }
 
@@ -152,6 +161,9 @@ func checkState(s Snapshot) error {
 		return err
 	}
 	if err := checkArrivalOverdue(s); err != nil {
+		return err
+	}
+	if err := checkReceiptInstants(s); err != nil {
 		return err
 	}
 	sealed := s.State != Draft
@@ -279,7 +291,7 @@ func (s *Shipment) Snapshot() Snapshot {
 	return Snapshot{ID: s.id, PlanID: s.planID, SellerID: s.sellerID, NodeID: s.nodeID, State: s.state,
 		Cartons: cloneCartons(s.cartons), Unexpected: append([]string(nil), s.unexpected...), Discrepant: s.discrepant,
 		CreatedAt: s.createdAt, LabelledAt: s.labelledAt, ShippedAt: s.shippedAt, ReceivedAt: s.receivedAt,
-		ArrivalOverdueAt: s.arrivalOverdueAt, Version: s.version}
+		ArrivalOverdueAt: s.arrivalOverdueAt, LastReceiptAt: s.lastReceiptAt, ReceiptStalledAt: s.receiptStalledAt, Version: s.version}
 }
 
 // ID returns the shipmentId.
