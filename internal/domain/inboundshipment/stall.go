@@ -88,9 +88,11 @@ func (s *Shipment) overdueEvent(phase Phase, expected, now time.Time) InboundShi
 }
 
 // noteReceipt runs after a receipt was applied: progress (a manifest carton
-// answered, or a carton the manifest does not list recorded, for the first
-// time) moves lastReceiptAt and clears a stall. The first receipt always
-// starts the clock, so a RECEIVING shipment has a lastReceiptAt.
+// answered for the first time) moves lastReceiptAt and clears a stall. A
+// carton the manifest does not list is no progress: it reduces nothing
+// outstanding, and counting it would let repeated stray scans hide lost
+// freight. A receipt on a shipment without a clock (its first receipt, or a
+// row an older image wrote) starts the clock, progress or not.
 func (s *Shipment) noteReceipt(answeredBefore int, at time.Time) {
 	if s.answered() == answeredBefore && !s.lastReceiptAt.IsZero() {
 		return
@@ -98,10 +100,9 @@ func (s *Shipment) noteReceipt(answeredBefore int, at time.Time) {
 	s.lastReceiptAt, s.receiptStalledAt = at, time.Time{}
 }
 
-// answered counts the manifest cartons with an answer plus the recorded
-// cartons the manifest does not list.
+// answered counts the manifest cartons with an answer.
 func (s *Shipment) answered() int {
-	n := len(s.unexpected)
+	n := 0
 	for _, c := range s.cartons {
 		if c.Receipt != "" {
 			n++

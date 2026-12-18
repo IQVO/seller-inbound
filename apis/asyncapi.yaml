@@ -717,8 +717,8 @@ components:
       description: '`type` = `com.retailnetwork.partner.seller-inbound.inboundshipment.InboundShipmentArrivalOverdue`; subject and key = the aggregate root id; stream `events`. Raised by the overdue
         sweep (FlagOverdueShipments) in one of two phases. `IN_TRANSIT` (ADR 0025), once per shipment: a `SHIPPED` shipment has no receipt strictly after `expectedBy` = `shippedAt` + `SHIPMENT_ARRIVAL_GRACE`
         (default 120h; the model carries no estimated arrival); the shipment stays `SHIPPED`. `RECEIVING` (ADR 0026), once per stall: a `RECEIVING` shipment (a partial vendor receipt) made no receiving
-        progress strictly after `expectedBy` = `lastReceiptAt` + `SHIPMENT_RECEIPT_STALL_GRACE` (default 48h); the shipment stays `RECEIVING`, the next receipt that answers a carton for the first time
-        clears the stall, closing clears it, and a new stall after that raises the fact again. `outstanding` is what the network still waits for. `detectedAt` is the sweep instant. Nothing is cancelled or
+        progress strictly after `expectedBy` = `lastReceiptAt` + `SHIPMENT_RECEIPT_STALL_GRACE` (default 48h); the shipment stays `RECEIVING`, the next receipt that answers a manifest carton for the
+        first time clears the stall (a carton the manifest does not list is no progress: it neither clears a stall nor moves `lastReceiptAt`), closing clears it, and a new stall after that raises the fact again. `outstanding` is what the network still waits for. `detectedAt` is the sweep instant. Nothing is cancelled or
         closed automatically; a later vendor receipt is accepted as before and `InboundShipmentReceived` carries nothing new. The three fields of ADR 0026 were added additively to v1: an event without `phase`
         is an `IN_TRANSIT` one.'
       contentType: application/cloudevents+json
@@ -1899,7 +1899,7 @@ components:
               lastReceiptAt:
                 type: string
                 format: date-time
-                description: Phase RECEIVING only (omitted otherwise) - when receiving of the shipment last made progress (a carton answered for the first time).
+                description: Phase RECEIVING only (omitted otherwise) - when receiving of the shipment last made progress (a manifest carton answered for the first time; a carton the manifest does not list is no progress).
               outstanding:
                 type: object
                 description: What the network still waits for (ADR 0026). Always sent since ADR 0026.

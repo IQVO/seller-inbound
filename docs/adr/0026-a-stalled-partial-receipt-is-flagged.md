@@ -17,8 +17,10 @@ desk must chase; silence hides lost freight. The aggregate did not record when r
 ## Decision
 
 1. **Receiving progress.** The aggregate records `lastReceiptAt`: the instant (this context's clock, as for every
-   recorded fact) of the last receipt that made progress, i.e. answered a manifest carton for the first time or recorded a
-   carton the manifest does not list for the first time. A receipt that only repeats answers is no progress. The first
+   recorded fact) of the last receipt that made progress, i.e. answered a manifest carton for the first time. A carton the
+   manifest does not list is no progress: it reduces nothing outstanding, and counting it would let a dock that keeps
+   scanning stray cartons reset the clock while the manifest cartons stay open, hiding lost freight. A receipt that only
+   repeats answers is no progress either. The first
    receipt always sets it; a shipment not yet receiving has none. `Restore` checks that it is not before `shippedAt`, and
    accepts a `RECEIVING` shipment without one: during a rolling update the image before this ADR keeps writing after
    migration 0012 ran, and its UPDATE sets neither new column. Such a shipment is never stalled until its clock starts
@@ -62,3 +64,8 @@ desk must chase; silence hides lost freight. The aggregate did not record when r
 - One new environment variable, boot-validated (the error names it) and rendered by the chart at the binary default.
 - A shipment whose remaining cartons truly never come stays `RECEIVING` and flagged until a person acts; closing it short
   by hand is a separate decision this ADR does not take.
+- Only manifest answers count as progress: a receipt that brings nothing but unmanifested cartons leaves a stall
+  standing and the clock where it was, so the desk keeps chasing the missing manifest cartons. The first receipt of a
+  shipment starts the clock whatever it answers (the shipment is `RECEIVING` from then on).
+- Rolling updates across migration 0012 are safe: rows the older image writes stay loadable and are swept (points 1, 3
+  and 5).
