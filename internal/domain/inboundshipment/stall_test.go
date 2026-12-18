@@ -303,17 +303,33 @@ func TestRestoreAcceptsWhatAnOlderImageWrites(t *testing.T) {
 	if err != nil || !got.LastReceiptAt().IsZero() || got.State() != Receiving {
 		t.Fatalf("receiving without a last receipt: %v", err)
 	}
-	for _, stalledAt := range []func(Snapshot) time.Time{
-		func(c Snapshot) time.Time { return c.LastReceiptAt },
-		func(Snapshot) time.Time { return at(0) },
-	} {
-		closed := closedSnapshot(t)
-		closed.ReceiptStalledAt = stalledAt(closed)
-		got, err = Restore(closed)
-		if err != nil || !got.ReceiptStalledAt().IsZero() || !got.Snapshot().ReceiptStalledAt.IsZero() {
-			t.Fatalf("closed and stalled: %v", err)
+	for _, closedAs := range []func(*testing.T) Snapshot{closedSnapshot, closedWithDiscrepancySnapshot} {
+		for _, stalledAt := range []func(Snapshot) time.Time{
+			func(c Snapshot) time.Time { return c.LastReceiptAt },
+			func(Snapshot) time.Time { return at(0) },
+		} {
+			closed := closedAs(t)
+			closed.ReceiptStalledAt = stalledAt(closed)
+			got, err = Restore(closed)
+			if err != nil || !got.ReceiptStalledAt().IsZero() || !got.Snapshot().ReceiptStalledAt.IsZero() {
+				t.Fatalf("%s and stalled: %v", closed.State, err)
+			}
 		}
 	}
+}
+
+// closedWithDiscrepancySnapshot is shippedShipment closed at t0+3h with
+// carton B damaged: CLOSED_WITH_DISCREPANCY.
+func closedWithDiscrepancySnapshot(t *testing.T) Snapshot {
+	t.Helper()
+	s, a, b, g1, _ := shippedShipment(t)
+	if _, err := s.RecordReceipt(Receipt{NodeID: "node-1", ReceivedAt: at(3), Cartons: []ReceiptCarton{
+		{SSCC: a, Status: StatusReceived, Items: []ReceiptItem{{GTIN: g1, QtyEaches: 12}}},
+		{SSCC: b, Status: StatusDamaged},
+	}}, at(3)); err != nil || s.State() != ClosedWithDiscrepancy || !s.Snapshot().Discrepant {
+		t.Fatalf("close with a discrepancy: %v state %s", err, s.State())
+	}
+	return s.Snapshot()
 }
 
 // A RECEIVING shipment without a lastReceiptAt is never stalled (its clock has

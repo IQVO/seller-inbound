@@ -176,3 +176,42 @@ func TestAStalledShipmentTheOldImageClosedLoads(t *testing.T) {
 		t.Fatalf("legacy CLOSED row with a stall: %v", err)
 	}
 }
+
+// A receipt whose shipment was loaded before the sweep started its clock, and
+// that only repeats an answer, still saves after the clock start (it bumps no
+// version, so no concurrency conflict) and leaves the row with a clock.
+func TestAReceiptLoadedBeforeTheClockStartSavesAndKeepsAClock(t *testing.T) {
+	ctx := context.Background()
+	pool := pgtest.NewPool(t)
+	exec := func(sql string, args ...any) int64 {
+		tag, err := pool.Exec(ctx, sql, args...)
+		must(t, err)
+		return tag.RowsAffected()
+	}
+	repo := postgres.NewShipmentRepo(pool)
+	s := shippedTwoCartons(t, repo)
+	_, err := s.RecordReceipt(receipt(t, "7001", rolloutT0.Add(2*time.Hour)), rolloutT0.Add(2*time.Hour))
+	must(t, err)
+	legacySave(t, exec, s)
+
+	loaded, err := repo.Get(ctx, "shp-roll")
+	must(t, err)
+	startAt := rolloutT0.Add(3 * time.Hour)
+	if n, err := repo.StartReceiptClocks(ctx, startAt, 10); err != nil || n != 1 {
+		t.Fatalf("clock start: %d %v", n, err)
+	}
+	repeatAt := rolloutT0.Add(4 * time.Hour)
+	_, err = loaded.RecordReceipt(receipt(t, "7001", repeatAt), repeatAt)
+	must(t, err)
+	if err := repo.Save(ctx, loaded); err != nil {
+		t.Fatalf("a receipt loaded before the clock start does not save: %v", err)
+	}
+	got, err := repo.Get(ctx, "shp-roll")
+	must(t, err)
+	if !got.LastReceiptAt().Equal(repeatAt) {
+		t.Fatalf("last receipt %v, want %v", got.LastReceiptAt(), repeatAt)
+	}
+	if n, err := repo.StartReceiptClocks(ctx, startAt.Add(time.Hour), 10); err != nil || n != 0 {
+		t.Fatalf("a second clock start touched %d rows (%v)", n, err)
+	}
+}

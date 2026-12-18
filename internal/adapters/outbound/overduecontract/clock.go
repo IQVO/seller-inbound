@@ -38,18 +38,32 @@ func receiptClocks(t *testing.T, repo ports.ShipmentRepository) {
 	timed := receiveAt(t, repo, "shp-timed", "0003", "0103", base)
 	shipAt(t, repo, "shp-transit", "0004", base)
 	healAt := base.Add(10 * time.Hour)
+	untimed := []inboundshipment.ID{"shp-u1", "shp-u2"}
+	before := versions(t, repo, untimed)
 	for i, want := range []int{1, 1, 0} {
 		n, err := repo.StartReceiptClocks(ctx, healAt, 1)
 		if err != nil || n != want {
 			t.Fatalf("batch %d: started %d (%v), want %d", i, n, err, want)
 		}
 	}
-	for _, id := range []inboundshipment.ID{"shp-u1", "shp-u2"} {
+	for _, id := range untimed {
 		got, err := repo.Get(ctx, id)
 		if err != nil || !got.LastReceiptAt().Equal(healAt) || got.State() != inboundshipment.Receiving || !got.ReceiptStalledAt().IsZero() {
 			t.Fatalf("%s: %v last %v", id, err, got.LastReceiptAt())
 		}
 	}
+	for id, v := range versions(t, repo, untimed) {
+		if v != before[id] {
+			t.Fatalf("%s: v%d, want v%d: the clock start bumps no version", id, v, before[id])
+		}
+	}
+	checkUntouched(t, repo, timed)
+}
+
+// checkUntouched: the clock start leaves a timed RECEIVING shipment and a
+// shipment in transit as they were.
+func checkUntouched(t *testing.T, repo ports.ShipmentRepository, timed *inboundshipment.Shipment) {
+	t.Helper()
 	got, err := repo.Get(ctx, "shp-timed")
 	if err != nil || !got.LastReceiptAt().Equal(timed.LastReceiptAt()) || got.Version() != timed.Version() {
 		t.Fatalf("a timed shipment changed: %v last %v", err, got.LastReceiptAt())
@@ -58,4 +72,16 @@ func receiptClocks(t *testing.T, repo ports.ShipmentRepository) {
 	if err != nil || !transit.LastReceiptAt().IsZero() {
 		t.Fatalf("a shipment in transit got a receipt clock: %v", err)
 	}
+}
+
+// versions reads the stored version of each shipment.
+func versions(t *testing.T, repo ports.ShipmentRepository, ids []inboundshipment.ID) map[inboundshipment.ID]int64 {
+	t.Helper()
+	out := make(map[inboundshipment.ID]int64, len(ids))
+	for _, id := range ids {
+		got, err := repo.Get(ctx, id)
+		must(t, err)
+		out[id] = got.Version()
+	}
+	return out
 }
