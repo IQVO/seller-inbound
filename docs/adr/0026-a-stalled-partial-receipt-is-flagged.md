@@ -1,0 +1,56 @@
+# ADR 0026: A stalled partial receipt is flagged
+
+## Status
+
+Proposed (2026-12-17). Amends [ADR 0025](./0025-an-overdue-in-transit-shipment-is-flagged.md) (a second page of the
+same sweep, three additive fields on its event), [ADR 0002](./0002-aggregates-and-invariants.md) (two new instants on
+the InboundShipment aggregate) and [ADR 0004](./0004-cloudevents-envelope-and-type-catalogue.md) (no new type).
+
+## Context
+
+ADR 0025 flags a `SHIPPED` shipment whose receipt never comes, and states that a `RECEIVING` shipment is never flagged.
+A shipment is `RECEIVING` after a partial vendor receipt (some manifest cartons answered, the rest not) and leaves it only
+when every manifest carton has an answer. When the rest never arrives, the shipment stays `RECEIVING` forever, silently.
+In inbound operations an advance shipping notice that stops receiving short is a discrepancy the seller and the receiving
+desk must chase; silence hides lost freight. The aggregate did not record when receiving last moved.
+
+## Decision
+
+1. **Receiving progress.** The aggregate records `lastReceiptAt`: the instant (this context's clock, as for every
+   recorded fact) of the last receipt that made progress, i.e. answered a manifest carton for the first time or recorded a
+   carton the manifest does not list for the first time. A receipt that only repeats answers is no progress. The first
+   receipt always sets it, so a `RECEIVING` shipment always has one (`Restore` checks it, and that it is not before
+   `shippedAt`); a shipment not yet receiving has none.
+2. **The stall.** `Shipment.MarkReceiptStalled(grace, now)` is legal only on a `RECEIVING` shipment that is not flagged
+   stalled, and only strictly after `lastReceiptAt + grace`. It records `receiptStalledAt = now`, bumps the version and
+   raises `InboundShipmentArrivalOverdue` in phase `RECEIVING`. The state stays `RECEIVING`; nothing is cancelled or
+   closed automatically.
+3. **Once per stall.** A receipt that makes progress moves `lastReceiptAt` and clears `receiptStalledAt`; closing the
+   shipment (the last answer is progress) clears it too, and a closed shipment is never stalled (`Restore` checks it). A
+   new stall after a cleared one is flagged again, with a new event. `arrivalOverdueAt` (ADR 0025) is history and is kept.
+4. **The grace.** `SHIPMENT_RECEIPT_STALL_GRACE` (Go duration > 0, code default `48h`), separate from the arrival grace:
+   the arrival grace covers a road trip, the stall grace covers a dock that started unloading.
+5. **The sweep.** The same `FlagOverdueShipments` pass, after its in-transit page, reads a second bounded keyset page
+   (`OverdueSweepPage`, 100) of `RECEIVING`, unflagged shipments with `last_receipt_at < now - grace`, ordered by
+   `(last_receipt_at, shipment_id)` (partial index, migration 0012), with its own rotating cursor and the same skip rules
+   (a candidate that moved on is skipped at INFO; optimistic concurrency settles two replicas). `Flagged` and `Skipped`
+   count both pages. Migration 0012 sets `last_receipt_at` to the migration time on rows already `RECEIVING` (the best
+   instant available), so they get a full grace from the upgrade.
+6. **Same event, additive fields (not a distinct type).** Both facts say the same thing to the network: goods this
+   shipment announced were not received by when they were expected. `InboundShipmentArrivalOverdue` has no consumer yet
+   (`x-no-consumer-reason`), so it is extended additively in v1 rather than adding a sixteenth type:
+   - `phase`: `IN_TRANSIT` (ADR 0025) or `RECEIVING` (this ADR); an event without it is `IN_TRANSIT`.
+   - `lastReceiptAt`: phase `RECEIVING` only; `expectedBy` is then `lastReceiptAt + SHIPMENT_RECEIPT_STALL_GRACE`.
+   - `outstanding`: `{openCartons, lines[]}`, the manifest cartons without an answer and every manifest line
+     `(catalogItemId, gtin)` not received in full with `expectedQtyEaches` and `receivedQtyEaches` (only cartons answered
+     `RECEIVED` count, from the vendor's count where it counted, else the manifest), sorted by gtin then item. Sent in
+     both phases (in transit, everything is outstanding).
+7. **Reads.** `GET /inbound-shipments/{shipmentId}`, the MCP `get_inbound_shipment` tool and the A2A `inbound_status`
+   skill carry the optional `lastReceiptAt` and `receiptStalledAt`.
+
+## Consequences
+
+- Still fifteen published types. A consumer that subscribes to `InboundShipmentArrivalOverdue` routes on `phase`.
+- One new environment variable, boot-validated (the error names it) and rendered by the chart at the binary default.
+- A shipment whose remaining cartons truly never come stays `RECEIVING` and flagged until a person acts; closing it short
+  by hand is a separate decision this ADR does not take.

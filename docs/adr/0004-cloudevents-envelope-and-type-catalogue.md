@@ -19,7 +19,7 @@ Every Kafka message of the retail network is a CloudEvents 1.0 event in structur
 | `InboundShipmentLabelled` | `inboundshipment` | `shipmentId` | `retailnetwork.seller-inbound.events` |
 | `InboundShipmentShipped` | `inboundshipment` | `shipmentId` | `retailnetwork.seller-inbound.events` |
 | `InboundShipmentReceived` | `inboundshipment` | `shipmentId` | `retailnetwork.seller-inbound.events` |
-| `InboundShipmentArrivalOverdue` (ADR 0025) | `inboundshipment` | `shipmentId` | `retailnetwork.seller-inbound.events` |
+| `InboundShipmentArrivalOverdue` (ADR 0025; phase `RECEIVING` added by ADR 0026) | `inboundshipment` | `shipmentId` | `retailnetwork.seller-inbound.events` |
 | `PlacementPlanSuggested` | `placementplan` | `planId` | `retailnetwork.seller-inbound.events` |
 | `FastAssortmentSuggested` (ADR 0020) | `fastassortmentplan` | `planId` | `retailnetwork.seller-inbound.events` |
 | `SellerSuspended`, `SellerReinstated` (ADR 0013) | `seller` | `sellerId` | `retailnetwork.seller-inbound.events` |

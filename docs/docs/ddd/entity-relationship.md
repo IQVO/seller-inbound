@@ -61,6 +61,8 @@ erDiagram
         TIMESTAMPTZ shipped_at "nullable"
         TIMESTAMPTZ received_at "nullable"
         TIMESTAMPTZ arrival_overdue_at "nullable, ADR 0025 (migration 0011)"
+        TIMESTAMPTZ last_receipt_at "nullable, set once RECEIVING, ADR 0026 (migration 0012)"
+        TIMESTAMPTZ receipt_stalled_at "nullable, ADR 0026 (migration 0012)"
         BIGINT version
     }
     sscc_registry {

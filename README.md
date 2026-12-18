@@ -83,7 +83,7 @@ internal/
   bootretry/ testing/        boot retry, shared test helpers
 apis/                        openapi.yaml (REST) + asyncapi.yaml (events)
 docs/adr/                    16 ADRs + index
-features/                    15 godog feature files (180 scenarios, 234 executed)
+features/                    16 godog feature files (184 scenarios, 238 executed)
 charts/seller-inbound/       the Helm chart
 web/                         the operator micro-frontend remote
 ```

@@ -3,7 +3,9 @@
 ## Status
 
 Proposed (2026-12-13). Amends [ADR 0002](./0002-aggregates-and-invariants.md) (a new instant on the InboundShipment
-aggregate) and [ADR 0004](./0004-cloudevents-envelope-and-type-catalogue.md) (one new published type).
+aggregate) and [ADR 0004](./0004-cloudevents-envelope-and-type-catalogue.md) (one new published type). Amended by
+[ADR 0026](./0026-a-stalled-partial-receipt-is-flagged.md): a `RECEIVING` shipment whose receiving stalls is flagged by
+the same sweep, and the event gained `phase`, `lastReceiptAt` and `outstanding` additively.
 
 ## Context
 
@@ -21,7 +23,7 @@ came: it stayed in transit forever, silently. The model carries no estimated arr
 2. **The state stays `SHIPPED`.** Overdue is a flag, not a state: goods may still arrive. A later receipt is accepted
    exactly as before (`RECEIVING`/`CLOSED`/`CLOSED_WITH_DISCREPANCY`) and `InboundShipmentReceived` carries nothing new;
    `arrivalOverdueAt` stays as the record. Nothing is ever cancelled automatically. A `RECEIVING` shipment is not in
-   transit (part of it is at the dock) and is never flagged.
+   transit (part of it is at the dock) and is never flagged by this rule; ADR 0026 flags it when its receiving stalls.
 3. **Expected arrival.** `shippedAt + SHIPMENT_ARRIVAL_GRACE` (Go duration > 0, code default `120h`), because the model
    has no per-shipment estimate. When one is added, it wins over the grace.
 4. **The sweep.** `FlagOverdueShipments` runs every `SHIPMENT_OVERDUE_SWEEP_INTERVAL` (Go duration, default `15m`, `0`

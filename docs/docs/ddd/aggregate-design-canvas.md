@@ -106,7 +106,9 @@ Source: `internal/domain/inboundshipment/{shipment,carton,receipt}.go`.
 
 **Commands:** `CreateInboundShipment`, `AddCarton`, `LabelShipment`, `ShipInboundShipment`, `RecordReceipt` (invoked by
 the consumer use case `ApplyInboundReceipt`) and `MarkArrivalOverdue` (invoked by the timer use case
-`FlagOverdueShipments`, ADR 0025: only on `SHIPPED`, once, strictly after `shippedAt` + grace; the state stays `SHIPPED`).
+`FlagOverdueShipments`, ADR 0025: only on `SHIPPED`, once, strictly after `shippedAt` + grace; the state stays `SHIPPED`)
+and `MarkReceiptStalled` (same timer use case, ADR 0026: only on `RECEIVING`, once per stall, strictly after
+`lastReceiptAt` + stall grace; the state stays `RECEIVING`, a receipt that makes progress clears it).
 **Events:** `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `InboundShipmentArrivalOverdue`,
 `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`.
 **Throughput:** medium; cartons dominate. **Size:** one row per shipment, its cartons and unexpected SSCCs in JSONB
