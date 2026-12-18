@@ -88,16 +88,17 @@ func decodeCartons(raw []byte) ([]inboundshipment.Carton, error) {
 	return out, nil
 }
 
-const shipmentColumns = `shipment_id, plan_id, seller_id, node_id, state, cartons, unexpected, discrepant, created_at, labelled_at, shipped_at, received_at, version, arrival_overdue_at`
+const shipmentColumns = `shipment_id, plan_id, seller_id, node_id, state, cartons, unexpected, discrepant, created_at, labelled_at, shipped_at, received_at, version, arrival_overdue_at, last_receipt_at, receipt_stalled_at`
 
 func scanShipment(row pgx.Row) (*inboundshipment.Shipment, error) {
 	var (
-		s                           inboundshipment.Snapshot
-		cartons, unexpected         []byte
-		labelled, shipped, received *time.Time
-		overdue                     *time.Time
+		s                             inboundshipment.Snapshot
+		cartons, unexpected           []byte
+		labelled, shipped, received   *time.Time
+		overdue, lastReceipt, stalled *time.Time
 	)
-	err := row.Scan(&s.ID, &s.PlanID, &s.SellerID, &s.NodeID, &s.State, &cartons, &unexpected, &s.Discrepant, &s.CreatedAt, &labelled, &shipped, &received, &s.Version, &overdue)
+	err := row.Scan(&s.ID, &s.PlanID, &s.SellerID, &s.NodeID, &s.State, &cartons, &unexpected, &s.Discrepant, &s.CreatedAt, &labelled, &shipped, &received, &s.Version, &overdue,
+		&lastReceipt, &stalled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ports.ErrNotFound
 	}
@@ -111,7 +112,7 @@ func scanShipment(row pgx.Row) (*inboundshipment.Shipment, error) {
 		return nil, fmt.Errorf("decode shipment %s unexpected: %w", s.ID, err)
 	}
 	s.LabelledAt, s.ShippedAt, s.ReceivedAt = zeroIfNil(labelled), zeroIfNil(shipped), zeroIfNil(received)
-	s.ArrivalOverdueAt = zeroIfNil(overdue)
+	s.ArrivalOverdueAt, s.LastReceiptAt, s.ReceiptStalledAt = zeroIfNil(overdue), zeroIfNil(lastReceipt), zeroIfNil(stalled)
 	return inboundshipment.Restore(s)
 }
 
@@ -141,12 +142,28 @@ func (r *ShipmentRepo) ListByPlan(ctx context.Context, planID inboundplan.ID) ([
 // ListOverdueCandidates is the keyset page of the overdue sweep (ADR 0025),
 // served by the partial index inbound_shipments_overdue_candidates.
 func (r *ShipmentRepo) ListOverdueCandidates(ctx context.Context, shippedBefore time.Time, after views.OverdueCandidate, limit int) ([]views.OverdueCandidate, error) {
-	rows, err := queryFor(ctx, r.pool).Query(ctx, `
+	return r.candidates(ctx, `
 		SELECT shipment_id, shipped_at FROM inbound_shipments
 		WHERE state = 'SHIPPED' AND arrival_overdue_at IS NULL AND shipped_at < $1
 		  AND ($2::text = '' OR (shipped_at, shipment_id) > ($3, $2::text))
-		ORDER BY shipped_at, shipment_id LIMIT $4`,
-		shippedBefore, after.ShipmentID, after.ShippedAt, limit)
+		ORDER BY shipped_at, shipment_id LIMIT $4`, shippedBefore, after, limit)
+}
+
+// ListStalledReceiptCandidates is the stalled receipt page of the overdue
+// sweep (ADR 0026), served by the partial index
+// inbound_shipments_stalled_receipt_candidates.
+func (r *ShipmentRepo) ListStalledReceiptCandidates(ctx context.Context, lastReceiptBefore time.Time, after views.OverdueCandidate, limit int) ([]views.OverdueCandidate, error) {
+	return r.candidates(ctx, `
+		SELECT shipment_id, last_receipt_at FROM inbound_shipments
+		WHERE state = 'RECEIVING' AND receipt_stalled_at IS NULL AND last_receipt_at < $1
+		  AND ($2::text = '' OR (last_receipt_at, shipment_id) > ($3, $2::text))
+		ORDER BY last_receipt_at, shipment_id LIMIT $4`, lastReceiptBefore, after, limit)
+}
+
+// candidates runs one keyset page query: $1 the bound, $2/$3 the cursor, $4
+// the limit; each row is (shipment_id, the instant the grace runs from).
+func (r *ShipmentRepo) candidates(ctx context.Context, sql string, before time.Time, after views.OverdueCandidate, limit int) ([]views.OverdueCandidate, error) {
+	rows, err := queryFor(ctx, r.pool).Query(ctx, sql, before, after.ShipmentID, after.Since, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -154,10 +171,10 @@ func (r *ShipmentRepo) ListOverdueCandidates(ctx context.Context, shippedBefore 
 	var out []views.OverdueCandidate
 	for rows.Next() {
 		var c views.OverdueCandidate
-		if err := rows.Scan(&c.ShipmentID, &c.ShippedAt); err != nil {
+		if err := rows.Scan(&c.ShipmentID, &c.Since); err != nil {
 			return nil, err
 		}
-		c.ShippedAt = c.ShippedAt.UTC()
+		c.Since = c.Since.UTC()
 		out = append(out, c)
 	}
 	return out, rows.Err()
@@ -183,15 +200,18 @@ func (r *ShipmentRepo) Save(ctx context.Context, sh *inboundshipment.Shipment) e
 	}
 	if s.Version == 1 {
 		_, err := q.Exec(ctx, `
-			INSERT INTO inbound_shipments (`+shipmentColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
+			INSERT INTO inbound_shipments (`+shipmentColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
 			string(s.ID), s.PlanID, s.SellerID, s.NodeID, string(s.State), cartons, unexpected, s.Discrepant, s.CreatedAt,
-			nullTime(s.LabelledAt), nullTime(s.ShippedAt), nullTime(s.ReceivedAt), s.Version, nullTime(s.ArrivalOverdueAt))
+			nullTime(s.LabelledAt), nullTime(s.ShippedAt), nullTime(s.ReceivedAt), s.Version, nullTime(s.ArrivalOverdueAt),
+			nullTime(s.LastReceiptAt), nullTime(s.ReceiptStalledAt))
 		return saveErr(err)
 	}
 	tag, err := q.Exec(ctx, `
-		UPDATE inbound_shipments SET state = $2, cartons = $3, unexpected = $4, discrepant = $5, labelled_at = $6, shipped_at = $7, received_at = $8, version = $9, arrival_overdue_at = $11
+		UPDATE inbound_shipments SET state = $2, cartons = $3, unexpected = $4, discrepant = $5, labelled_at = $6, shipped_at = $7, received_at = $8, version = $9, arrival_overdue_at = $11,
+		    last_receipt_at = $12, receipt_stalled_at = $13
 		WHERE shipment_id = $1 AND version = $10`,
-		string(s.ID), string(s.State), cartons, unexpected, s.Discrepant, nullTime(s.LabelledAt), nullTime(s.ShippedAt), nullTime(s.ReceivedAt), s.Version, s.Version-1, nullTime(s.ArrivalOverdueAt))
+		string(s.ID), string(s.State), cartons, unexpected, s.Discrepant, nullTime(s.LabelledAt), nullTime(s.ShippedAt), nullTime(s.ReceivedAt), s.Version, s.Version-1, nullTime(s.ArrivalOverdueAt),
+		nullTime(s.LastReceiptAt), nullTime(s.ReceiptStalledAt))
 	return updated(tag, err)
 }
 

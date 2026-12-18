@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/cucumber/godog"
+
+	"github.com/claudioed/seller-inbound/internal/domain/inboundshipment"
 )
 
 const (
@@ -147,6 +149,7 @@ func registerWhen(sc *godog.ScenarioContext, w *world) {
 		}
 		return nil
 	})
+	sc.Step(`^the last overdue fact is in phase "([^"]*)" with (\d+) open cartons? and (\d+) short lines?$`, w.lastOverdueFact)
 	sc.Step(`^the vendor reports a receipt for the unknown shipment "([^"]*)"$`, func(id string) error {
 		data := fmt.Sprintf(`{"shipmentId":%q,"nodeId":"n-1","receivedAt":"2026-10-25T09:30:00Z","cartons":[]}`, id)
 		w.feedErr = w.feed(w.receip, typeReceipt, id, data)
@@ -202,4 +205,22 @@ func registerThen(sc *godog.ScenarioContext, w *world) {
 		}
 		return nil
 	})
+}
+
+// lastOverdueFact checks the newest InboundShipmentArrivalOverdue in the outbox
+// (ADR 0025 and ADR 0026): its phase and what is still outstanding.
+func (w *world) lastOverdueFact(phase string, open, lines int) error {
+	var last *inboundshipment.InboundShipmentArrivalOverdue
+	for _, ev := range w.events() {
+		if o, ok := ev.(inboundshipment.InboundShipmentArrivalOverdue); ok {
+			last = &o
+		}
+	}
+	if last == nil {
+		return fmt.Errorf("no InboundShipmentArrivalOverdue in the outbox")
+	}
+	if string(last.Phase) != phase || last.Outstanding.OpenCartons != open || len(last.Outstanding.Lines) != lines {
+		return fmt.Errorf("overdue fact %+v, want phase %s, %d open cartons, %d short lines", *last, phase, open, lines)
+	}
+	return nil
 }

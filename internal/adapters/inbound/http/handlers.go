@@ -125,6 +125,9 @@ type shipmentResponse struct {
 	ReceivedAt *time.Time       `json:"receivedAt,omitempty"`
 	// ArrivalOverdueAt: when the arrival was flagged overdue (ADR 0025).
 	ArrivalOverdueAt *time.Time `json:"arrivalOverdueAt,omitempty"`
+	// LastReceiptAt and ReceiptStalledAt: receiving progress and its stall (ADR 0026).
+	LastReceiptAt    *time.Time `json:"lastReceiptAt,omitempty"`
+	ReceiptStalledAt *time.Time `json:"receiptStalledAt,omitempty"`
 }
 
 type labelResponse struct {
@@ -206,7 +209,7 @@ func shipmentOut(v views.Shipment) shipmentResponse {
 	}
 	return shipmentResponse{ShipmentID: v.ShipmentID, PlanID: v.PlanID, SellerID: v.SellerID, NodeID: v.NodeID, State: v.State, Cartons: cartons,
 		CreatedAt: v.CreatedAt.UTC(), LabelledAt: tptr(v.LabelledAt), ShippedAt: tptr(v.ShippedAt), ReceivedAt: tptr(v.ReceivedAt),
-		ArrivalOverdueAt: tptr(v.ArrivalOverdueAt)}
+		ArrivalOverdueAt: tptr(v.ArrivalOverdueAt), LastReceiptAt: tptr(v.LastReceiptAt), ReceiptStalledAt: tptr(v.ReceiptStalledAt)}
 }
 
 func labelOut(l views.Label) labelResponse {

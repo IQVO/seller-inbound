@@ -35,7 +35,7 @@ func shipmentView(s *inboundshipment.Shipment) views.Shipment {
 	}
 	return views.Shipment{ShipmentID: string(sn.ID), PlanID: sn.PlanID, SellerID: sn.SellerID, NodeID: sn.NodeID, State: string(sn.State),
 		Cartons: cartons, CreatedAt: sn.CreatedAt, LabelledAt: sn.LabelledAt, ShippedAt: sn.ShippedAt, ReceivedAt: sn.ReceivedAt,
-		ArrivalOverdueAt: sn.ArrivalOverdueAt}
+		ArrivalOverdueAt: sn.ArrivalOverdueAt, LastReceiptAt: sn.LastReceiptAt, ReceiptStalledAt: sn.ReceiptStalledAt}
 }
 
 // mapSave turns the repository's SSCC conflict into the domain error.

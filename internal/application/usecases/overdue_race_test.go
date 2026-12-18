@@ -96,7 +96,7 @@ func TestFlagOverdueShipmentsSkipsANotYetOverdueCandidate(t *testing.T) {
 	e := newEnvCfg(t, cfg)
 	shp, _, _ := shippedShipment(t, e)
 	svc := e.withShipments(listThen{ShipmentRepository: e.store.Shipments(),
-		fixed: []views.OverdueCandidate{{ShipmentID: shp, ShippedAt: e.clock.Now()}}}, cfg)
+		fixed: []views.OverdueCandidate{{ShipmentID: shp, Since: e.clock.Now()}}}, cfg)
 	if out, err := svc.FlagOverdueShipments(context.Background()); err != nil || out.Skipped != 1 {
 		t.Fatalf("not overdue yet: %+v %v", out, err)
 	}

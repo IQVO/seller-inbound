@@ -100,6 +100,11 @@ type Shipment struct {
 	ReceivedAt time.Time
 	// ArrivalOverdueAt is when the arrival was flagged overdue (zero = never, ADR 0025).
 	ArrivalOverdueAt time.Time
+	// LastReceiptAt is when receiving last made progress (zero before the
+	// first receipt); ReceiptStalledAt when the current stall was flagged
+	// (zero = not stalled, ADR 0026).
+	LastReceiptAt    time.Time
+	ReceiptStalledAt time.Time
 }
 
 // AddedCarton answers AddCarton: the stored carton and whether the network
@@ -308,9 +313,10 @@ type FastAssortmentCoverage struct {
 	CompletedOrderShare     *float64
 }
 
-// OverdueCandidate is one row of the overdue sweep's keyset page and its
-// cursor (ADR 0025): a SHIPPED shipment and when it shipped.
+// OverdueCandidate is one row of the overdue sweep's keyset pages and their
+// cursor: a shipment and the instant its grace runs from (Since), shippedAt for
+// a SHIPPED shipment (ADR 0025), lastReceiptAt for a RECEIVING one (ADR 0026).
 type OverdueCandidate struct {
 	ShipmentID string
-	ShippedAt  time.Time
+	Since      time.Time
 }

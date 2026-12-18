@@ -99,6 +99,7 @@ SSCC_COMPANY_PREFIX: {{ .Values.config.ssccCompanyPrefix | quote }}
 OUTBOX_MAX_ATTEMPTS: {{ .Values.config.outboxMaxAttempts | quote }}
 SHIPMENT_ARRIVAL_GRACE: {{ .Values.config.shipmentArrivalGrace | quote }}
 SHIPMENT_OVERDUE_SWEEP_INTERVAL: {{ .Values.config.shipmentOverdueSweepInterval | quote }}
+SHIPMENT_RECEIPT_STALL_GRACE: {{ .Values.config.shipmentReceiptStallGrace | quote }}
 {{- with .Values.config.outboxRelayInterval }}
 OUTBOX_RELAY_INTERVAL: {{ . | quote }}
 {{- end }}
