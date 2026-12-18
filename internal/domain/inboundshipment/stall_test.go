@@ -220,9 +220,9 @@ func TestRestoreChecksTheReceiptInstants(t *testing.T) {
 		t.Fatalf("stalled at the last receipt: %v", err)
 	}
 	for name, mut := range map[string]func(*Snapshot){
-		"receiving without a last receipt": func(s *Snapshot) { s.LastReceiptAt = time.Time{} },
-		"stalled before the last receipt":  func(s *Snapshot) { s.ReceiptStalledAt = at(1) },
-		"last receipt before shipping":     func(s *Snapshot) { s.LastReceiptAt, s.ReceiptStalledAt = at(0), time.Time{} },
+		"stalled before the last receipt": func(s *Snapshot) { s.ReceiptStalledAt = at(1) },
+		"stalled without a last receipt":  func(s *Snapshot) { s.LastReceiptAt = time.Time{} },
+		"last receipt before shipping":    func(s *Snapshot) { s.LastReceiptAt, s.ReceiptStalledAt = at(0), time.Time{} },
 	} {
 		bad := good
 		mut(&bad)
@@ -241,15 +241,55 @@ func TestRestoreChecksTheReceiptInstants(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
-	closed := closedSnapshot(t)
-	closed.ReceiptStalledAt = closed.LastReceiptAt
-	if _, err := Restore(closed); !errors.Is(err, shared.ErrInvalidSnapshot) {
-		t.Fatalf("closed and stalled: %v", err)
-	}
 	legacy := closedSnapshot(t)
 	legacy.LastReceiptAt = time.Time{}
 	if _, err := Restore(legacy); err != nil {
 		t.Fatalf("closed before receipts were timed: %v", err)
+	}
+}
+
+// An image before ADR 0026 writes neither receipt instant: its RECEIVING row
+// has no lastReceiptAt, and its closing write of a stalled row keeps
+// receiptStalledAt. Both load; a closed shipment is never stalled.
+func TestRestoreAcceptsWhatAnOlderImageWrites(t *testing.T) {
+	s, _, _, _, _ := receivingShipment(t)
+	untimed := s.Snapshot()
+	untimed.LastReceiptAt = time.Time{}
+	got, err := Restore(untimed)
+	if err != nil || !got.LastReceiptAt().IsZero() || got.State() != Receiving {
+		t.Fatalf("receiving without a last receipt: %v", err)
+	}
+	for _, stalledAt := range []func(Snapshot) time.Time{
+		func(c Snapshot) time.Time { return c.LastReceiptAt },
+		func(Snapshot) time.Time { return at(0) },
+	} {
+		closed := closedSnapshot(t)
+		closed.ReceiptStalledAt = stalledAt(closed)
+		got, err = Restore(closed)
+		if err != nil || !got.ReceiptStalledAt().IsZero() || !got.Snapshot().ReceiptStalledAt.IsZero() {
+			t.Fatalf("closed and stalled: %v", err)
+		}
+	}
+}
+
+// A RECEIVING shipment without a lastReceiptAt is never stalled (its clock has
+// not started); its next receipt starts the clock, progress or not.
+func TestAnUntimedReceivingShipmentIsNotStalledUntilItsClockStarts(t *testing.T) {
+	s, a, _, g1, _ := receivingShipment(t)
+	untimed := s.Snapshot()
+	untimed.LastReceiptAt = time.Time{}
+	r, err := Restore(untimed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := r.Version()
+	if _, err := r.MarkReceiptStalled(stallGrace, at(5000)); !errors.Is(err, ErrReceiptNotStalled) || r.Version() != v || !r.ReceiptStalledAt().IsZero() {
+		t.Fatalf("untimed: %v", err)
+	}
+	if _, err := r.RecordReceipt(Receipt{NodeID: "node-1", ReceivedAt: at(70), Cartons: []ReceiptCarton{
+		{SSCC: a, Status: StatusReceived, Items: []ReceiptItem{{GTIN: g1, QtyEaches: 12}}},
+	}}, at(70)); err != nil || !r.LastReceiptAt().Equal(at(70)) {
+		t.Fatalf("a repeated answer starts the clock: %v %v", err, r.LastReceiptAt())
 	}
 }
 

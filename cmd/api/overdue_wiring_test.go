@@ -24,6 +24,8 @@ func (s *boundSpy) ListOverdueCandidates(_ context.Context, b time.Time, _ views
 	return nil, nil
 }
 
+func (s *boundSpy) StartReceiptClocks(context.Context, time.Time, int) (int, error) { return 0, nil }
+
 func (s *boundSpy) ListStalledReceiptCandidates(_ context.Context, b time.Time, _ views.OverdueCandidate, _ int) ([]views.OverdueCandidate, error) {
 	s.lastReceiptBefore = b
 	return nil, nil
