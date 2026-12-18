@@ -297,11 +297,23 @@
             "string"
           ]
         },
+        "lastReceiptAt": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
         "nodeId": {
           "type": "string"
         },
         "planId": {
           "type": "string"
+        },
+        "receiptStalledAt": {
+          "type": [
+            "null",
+            "string"
+          ]
         },
         "receivedAt": {
           "type": [

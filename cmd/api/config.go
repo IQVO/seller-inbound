@@ -50,6 +50,9 @@ type runtimeEnv struct {
 	// (SHIPMENT_ARRIVAL_GRACE, SHIPMENT_OVERDUE_SWEEP_INTERVAL, ADR 0025).
 	arrivalGrace         time.Duration
 	overdueSweepInterval time.Duration
+	// receiptStallGrace drives the stalled receipt page of the same sweep
+	// (SHIPMENT_RECEIPT_STALL_GRACE, ADR 0026).
+	receiptStallGrace time.Duration
 }
 
 // loadRuntime validates the environment before anything is opened or bound.

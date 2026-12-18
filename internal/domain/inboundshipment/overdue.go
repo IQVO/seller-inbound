@@ -46,11 +46,7 @@ func (s *Shipment) MarkArrivalOverdue(grace time.Duration, now time.Time) ([]sha
 	}
 	s.arrivalOverdueAt = now
 	s.version++
-	ev := InboundShipmentArrivalOverdue{
-		Header: shared.Header{Version: s.version, At: now}, ShipmentID: s.id, PlanID: s.planID,
-		SellerID: s.sellerID, NodeID: s.nodeID, ShippedAt: s.shippedAt, ExpectedBy: expected,
-	}
-	return []shared.Event{ev}, nil
+	return []shared.Event{s.overdueEvent(PhaseInTransit, expected, now)}, nil
 }
 
 // checkArrivalOverdue: an overdue instant needs a shipment that shipped, and

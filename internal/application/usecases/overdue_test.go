@@ -142,7 +142,7 @@ type ghostFirst struct{ ports.ShipmentRepository }
 
 func (g ghostFirst) ListOverdueCandidates(ctx context.Context, before time.Time, after views.OverdueCandidate, limit int) ([]views.OverdueCandidate, error) {
 	if after.ShipmentID == "" {
-		return []views.OverdueCandidate{{ShipmentID: "ghost", ShippedAt: time.Unix(0, 0).UTC()}}, nil
+		return []views.OverdueCandidate{{ShipmentID: "ghost", Since: time.Unix(0, 0).UTC()}}, nil
 	}
 	return g.ShipmentRepository.ListOverdueCandidates(ctx, before, after, limit)
 }

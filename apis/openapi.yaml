@@ -2816,6 +2816,16 @@ components:
           format: date-time
           description: When the arrival of the SHIPPED shipment was flagged overdue (ADR 0025); absent when it never was. The shipment stays SHIPPED, a later receipt is still accepted, and the value is kept after that receipt (history), so a CLOSED shipment can carry it.
           example: '2026-10-29T13:15:00Z'
+        lastReceiptAt:
+          type: string
+          format: date-time
+          description: When receiving of the shipment last made progress, i.e. a vendor receipt answered a carton for the first time (ADR 0026); absent before the first receipt, and on a shipment closed before this instant was recorded.
+          example: '2026-10-26T09:00:00Z'
+        receiptStalledAt:
+          type: string
+          format: date-time
+          description: When the overdue sweep flagged the receipt of the RECEIVING shipment stalled - no receiving progress for SHIPMENT_RECEIPT_STALL_GRACE (ADR 0026); absent when it is not stalled. The next receipt that makes progress clears it, closing clears it, and nothing is closed automatically.
+          example: '2026-10-28T09:15:00Z'
     Label:
       type: object
       description: The data a printer needs for one carton label.

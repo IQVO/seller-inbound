@@ -109,6 +109,10 @@ config:
   # SHIPMENT_OVERDUE_SWEEP_INTERVAL (ADR 0025): how often the overdue sweep
   # runs (Go duration; "0" turns it off). Rendered at the binary default.
   shipmentOverdueSweepInterval: "15m"
+  # SHIPMENT_RECEIPT_STALL_GRACE (ADR 0026): how long a RECEIVING shipment may
+  # go without receiving progress before the same sweep flags its receipt
+  # stalled (Go duration > 0). Rendered at the binary default.
+  shipmentReceiptStallGrace: "48h"
   # SHUTDOWN_DRAIN_DELAY: wait after /readyz flips before closing the listener.
   # Empty = not rendered (binary default 5s). Whole seconds only ("5s", "0")
   # so the chart can check terminationGracePeriodSeconds against it.

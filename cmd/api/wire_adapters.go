@@ -93,5 +93,5 @@ func buildService(ad adapters, rt runtimeEnv, logger *slog.Logger) *usecases.Ser
 	return usecases.New(ad.deps, usecases.Config{Logger: logger, PlacementBasisDefault: rt.placementBasis,
 		FastAssortmentEnabled: rt.fastAssortmentEnabled, FastAssortmentVolumes: rt.fastAssortmentVolumes,
 		CoverEnabled: rt.coverEnabled, LowCoverDays: rt.lowCoverDays, PlacementOptionsEnabled: rt.placementOptionsEnabled,
-		ArrivalGrace: rt.arrivalGrace})
+		ArrivalGrace: rt.arrivalGrace, ReceiptStallGrace: rt.receiptStallGrace})
 }

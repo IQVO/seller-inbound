@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sync"
+	"time"
 
 	"github.com/claudioed/seller-inbound/internal/application/ports"
 	"github.com/claudioed/seller-inbound/internal/application/views"
@@ -29,16 +30,43 @@ type overdueCursor struct {
 	after views.OverdueCandidate
 }
 
-// FlagOverdueShipments is the timer use case of ADR 0025: one bounded page of
-// SHIPPED shipments whose expected arrival (shippedAt + ArrivalGrace) lies
-// strictly before now is flagged overdue, each in its own unit of work with
-// its InboundShipmentArrivalOverdue in the outbox. A flagged shipment is never
-// listed again, so a re-run raises nothing new.
+// overduePage is one of the sweep's two pages: how it lists its candidates
+// and how it flags one shipment at now.
+type overduePage struct {
+	cursor *overdueCursor
+	list   func(ctx context.Context, before time.Time, after views.OverdueCandidate, limit int) ([]views.OverdueCandidate, error)
+	grace  time.Duration
+	mark   func(sh *inboundshipment.Shipment, now time.Time) ([]shared.Event, error)
+}
+
+// FlagOverdueShipments is the timer use case of ADR 0025 and ADR 0026. One
+// pass takes a bounded page of SHIPPED shipments whose expected arrival
+// (shippedAt + ArrivalGrace) lies strictly before now, then a bounded page of
+// RECEIVING shipments whose last receiving progress lies more than
+// ReceiptStallGrace before now, and flags each in its own unit of work with
+// its InboundShipmentArrivalOverdue in the outbox. A flagged shipment is not
+// listed again (a stalled one until a receipt makes progress), so a re-run
+// raises nothing new.
 func (s *Service) FlagOverdueShipments(ctx context.Context) (OverdueSweep, error) {
-	s.overdue.mu.Lock()
-	defer s.overdue.mu.Unlock()
+	transit, err := s.sweepPage(ctx, overduePage{cursor: &s.overdue, list: s.d.Shipments.ListOverdueCandidates, grace: s.cfg.ArrivalGrace,
+		mark: func(sh *inboundshipment.Shipment, now time.Time) ([]shared.Event, error) {
+			return sh.MarkArrivalOverdue(s.cfg.ArrivalGrace, now)
+		}})
+	stalled, stallErr := s.sweepPage(ctx, overduePage{cursor: &s.stalled, list: s.d.Shipments.ListStalledReceiptCandidates, grace: s.cfg.ReceiptStallGrace,
+		mark: func(sh *inboundshipment.Shipment, now time.Time) ([]shared.Event, error) {
+			return sh.MarkReceiptStalled(s.cfg.ReceiptStallGrace, now)
+		}})
+	out := OverdueSweep{Flagged: transit.Flagged + stalled.Flagged, Skipped: transit.Skipped + stalled.Skipped}
+	return out, errors.Join(err, stallErr)
+}
+
+// sweepPage flags one page. After a full page the next pass resumes after its
+// last row, after a short page it starts from the beginning.
+func (s *Service) sweepPage(ctx context.Context, p overduePage) (OverdueSweep, error) {
+	p.cursor.mu.Lock()
+	defer p.cursor.mu.Unlock()
 	now := s.d.Clock.Now().UTC()
-	page, err := s.d.Shipments.ListOverdueCandidates(ctx, now.Add(-s.cfg.ArrivalGrace), s.overdue.after, s.cfg.OverdueSweepPage)
+	page, err := p.list(ctx, now.Add(-p.grace), p.cursor.after, s.cfg.OverdueSweepPage)
 	if err != nil {
 		return OverdueSweep{}, err
 	}
@@ -47,7 +75,7 @@ func (s *Service) FlagOverdueShipments(ctx context.Context) (OverdueSweep, error
 		errs []error
 	)
 	for _, c := range page {
-		switch err := s.flagOverdue(ctx, inboundshipment.ID(c.ShipmentID)); {
+		switch err := s.flagOverdue(ctx, inboundshipment.ID(c.ShipmentID), p.mark); {
 		case err == nil:
 			out.Flagged++
 		case skippableOverdue(err):
@@ -58,20 +86,20 @@ func (s *Service) FlagOverdueShipments(ctx context.Context) (OverdueSweep, error
 			errs = append(errs, err)
 		}
 	}
-	s.overdue.after = views.OverdueCandidate{}
+	p.cursor.after = views.OverdueCandidate{}
 	if len(page) >= s.cfg.OverdueSweepPage {
-		s.overdue.after = page[len(page)-1]
+		p.cursor.after = page[len(page)-1]
 	}
 	return out, errors.Join(errs...)
 }
 
-func (s *Service) flagOverdue(ctx context.Context, id inboundshipment.ID) error {
+func (s *Service) flagOverdue(ctx context.Context, id inboundshipment.ID, mark func(*inboundshipment.Shipment, time.Time) ([]shared.Event, error)) error {
 	return s.d.UoW.Do(ctx, func(ctx context.Context) error {
 		sh, err := s.d.Shipments.Get(ctx, id)
 		if err != nil {
 			return err
 		}
-		evs, err := sh.MarkArrivalOverdue(s.cfg.ArrivalGrace, s.d.Clock.Now())
+		evs, err := mark(sh, s.d.Clock.Now())
 		if err != nil {
 			return err
 		}
@@ -86,5 +114,6 @@ func (s *Service) flagOverdue(ctx context.Context, id inboundshipment.ID) error 
 // receipt arrived, another replica flagged it, it is gone): a normal outcome.
 func skippableOverdue(err error) bool {
 	return errors.Is(err, ports.ErrNotFound) || errors.Is(err, ports.ErrConcurrentUpdate) ||
-		errors.Is(err, shared.ErrIllegalTransition) || errors.Is(err, inboundshipment.ErrArrivalNotOverdue)
+		errors.Is(err, shared.ErrIllegalTransition) || errors.Is(err, inboundshipment.ErrArrivalNotOverdue) ||
+		errors.Is(err, inboundshipment.ErrReceiptNotStalled)
 }

@@ -124,10 +124,29 @@ func (r *ShipmentRepository) Save(ctx context.Context, sh *inboundshipment.Shipm
 // before shippedBefore, ordered by (shippedAt, id), after the cursor.
 func (r *ShipmentRepository) ListOverdueCandidates(ctx context.Context, shippedBefore time.Time, after views.OverdueCandidate, limit int) ([]views.OverdueCandidate, error) {
 	defer r.s.enter(ctx)()
+	return r.candidates(func(s inboundshipment.Snapshot) (time.Time, bool) {
+		return s.ShippedAt, s.State == inboundshipment.Shipped && s.ArrivalOverdueAt.IsZero()
+	}, shippedBefore, after, limit), nil
+}
+
+// ListStalledReceiptCandidates lists RECEIVING shipments not flagged stalled
+// whose last receipt is before lastReceiptBefore, ordered by (lastReceiptAt, id),
+// after the cursor.
+func (r *ShipmentRepository) ListStalledReceiptCandidates(ctx context.Context, lastReceiptBefore time.Time, after views.OverdueCandidate, limit int) ([]views.OverdueCandidate, error) {
+	defer r.s.enter(ctx)()
+	return r.candidates(func(s inboundshipment.Snapshot) (time.Time, bool) {
+		return s.LastReceiptAt, s.State == inboundshipment.Receiving && s.ReceiptStalledAt.IsZero()
+	}, lastReceiptBefore, after, limit), nil
+}
+
+// candidates is one keyset page: the shipments pick admits whose instant is
+// before the bound, ordered by (instant, id), after the cursor.
+func (r *ShipmentRepository) candidates(pick func(inboundshipment.Snapshot) (time.Time, bool), before time.Time, after views.OverdueCandidate, limit int) []views.OverdueCandidate {
 	var out []views.OverdueCandidate
 	for _, snap := range r.s.shipments {
-		c := views.OverdueCandidate{ShipmentID: string(snap.ID), ShippedAt: snap.ShippedAt}
-		if snap.State == inboundshipment.Shipped && snap.ArrivalOverdueAt.IsZero() && snap.ShippedAt.Before(shippedBefore) && candidateAfter(c, after) {
+		since, ok := pick(snap)
+		c := views.OverdueCandidate{ShipmentID: string(snap.ID), Since: since}
+		if ok && since.Before(before) && candidateAfter(c, after) {
 			out = append(out, c)
 		}
 	}
@@ -135,16 +154,16 @@ func (r *ShipmentRepository) ListOverdueCandidates(ctx context.Context, shippedB
 	if len(out) > limit {
 		out = out[:limit]
 	}
-	return out, nil
+	return out
 }
 
-// candidateAfter orders candidates by (shippedAt, id); a zero cursor precedes all.
+// candidateAfter orders candidates by (since, id); a zero cursor precedes all.
 func candidateAfter(c, cursor views.OverdueCandidate) bool {
 	if cursor.ShipmentID == "" {
 		return true
 	}
-	if !c.ShippedAt.Equal(cursor.ShippedAt) {
-		return c.ShippedAt.After(cursor.ShippedAt)
+	if !c.Since.Equal(cursor.Since) {
+		return c.Since.After(cursor.Since)
 	}
 	return c.ShipmentID > cursor.ShipmentID
 }

@@ -31,6 +31,7 @@ everything=(--set config.outboxRelayInterval=2s --set config.shutdownDrainDelay=
   --set-string config.fastAssortmentEnabled=true --set-string config.fastAssortmentNodeVolumes=fc-a=5000
   --set-string config.coverEnabled=true --set-string config.lowCoverDays=14
   --set-string config.shipmentArrivalGrace=72h --set-string config.shipmentOverdueSweepInterval=5m
+  --set-string config.shipmentReceiptStallGrace=36h
   --set-string config.placementOptionsEnabled=true)
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
@@ -103,12 +104,12 @@ for kv in 'KAFKA_BROKERS=kafka.example.invalid:9092' 'EVENT_PUBLISHER=kafka' \
   [[ "$(env_value "$api_deployment" "${kv%%=*}")" == "${kv#*=}" ]] || fail "the api Deployment does not render $kv"
   grep -q "^  ${kv%%=*}: \"${kv#*=}\"" <<<"$configmap" || fail "the ConfigMap does not carry $kv"
 done
-# The overdue sweep settings are rendered at the binary defaults and follow the values (ADR 0025).
-for kv in SHIPMENT_ARRIVAL_GRACE=120h SHIPMENT_OVERDUE_SWEEP_INTERVAL=15m; do
+# The overdue sweep settings are rendered at the binary defaults and follow the values (ADR 0025, ADR 0026).
+for kv in SHIPMENT_ARRIVAL_GRACE=120h SHIPMENT_OVERDUE_SWEEP_INTERVAL=15m SHIPMENT_RECEIPT_STALL_GRACE=48h; do
   [[ "$(env_value "$api_deployment" "${kv%%=*}")" == "${kv#*=}" ]] || fail "the api Deployment does not render $kv by default"
   grep -q "^  ${kv%%=*}: \"${kv#*=}\"" <<<"$configmap" || fail "the ConfigMap does not carry $kv by default"
 done
-for kv in SHIPMENT_ARRIVAL_GRACE=72h SHIPMENT_OVERDUE_SWEEP_INTERVAL=5m; do
+for kv in SHIPMENT_ARRIVAL_GRACE=72h SHIPMENT_OVERDUE_SWEEP_INTERVAL=5m SHIPMENT_RECEIPT_STALL_GRACE=36h; do
   [[ "$(env_value "$full_deployment" "${kv%%=*}")" == "${kv#*=}" ]] || fail "the api Deployment does not render $kv when set"
   grep -q "^  ${kv%%=*}: \"${kv#*=}\"" <<<"$full_configmap" || fail "the ConfigMap does not carry $kv when set"
 done

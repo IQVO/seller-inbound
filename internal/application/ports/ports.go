@@ -59,6 +59,11 @@ type ShipmentRepository interface {
 	// (shippedAt, id) and strictly after the cursor (a zero cursor starts from
 	// the beginning). ADR 0025.
 	ListOverdueCandidates(ctx context.Context, shippedBefore time.Time, after views.OverdueCandidate, limit int) ([]views.OverdueCandidate, error)
+	// ListStalledReceiptCandidates returns at most limit RECEIVING shipments
+	// not flagged stalled whose lastReceiptAt is strictly before
+	// lastReceiptBefore, ordered by (lastReceiptAt, id) and strictly after the
+	// cursor; a candidate's Since is its lastReceiptAt. ADR 0026.
+	ListStalledReceiptCandidates(ctx context.Context, lastReceiptBefore time.Time, after views.OverdueCandidate, limit int) ([]views.OverdueCandidate, error)
 }
 
 // NodeViewRepository stores the NodeInboundView read model (upsert, no version).

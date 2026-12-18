@@ -12,19 +12,20 @@ import (
 // SHIPMENT_OVERDUE_SWEEP_INTERVAL is unset.
 const defaultOverdueSweepInterval = 15 * time.Minute
 
-// loadOverdue reads the overdue sweep settings (ADR 0025):
-// SHIPMENT_ARRIVAL_GRACE (Go duration > 0, default 120h) and
-// SHIPMENT_OVERDUE_SWEEP_INTERVAL (Go duration >= 0, default 15m, 0 = the sweep
-// is off). A value that is not understood is a boot error naming the variable.
+// loadOverdue reads the overdue sweep settings: SHIPMENT_ARRIVAL_GRACE (Go
+// duration > 0, default 120h, ADR 0025), SHIPMENT_RECEIPT_STALL_GRACE (Go
+// duration > 0, default 48h, ADR 0026) and SHIPMENT_OVERDUE_SWEEP_INTERVAL (Go
+// duration >= 0, default 15m, 0 = the sweep is off). A value that is not
+// understood is a boot error naming the variable.
 func loadOverdue(env func(string) string, rt *runtimeEnv) error {
-	rt.arrivalGrace, rt.overdueSweepInterval = inboundshipment.DefaultArrivalGrace, defaultOverdueSweepInterval
-	if raw := strings.TrimSpace(env("SHIPMENT_ARRIVAL_GRACE")); raw != "" {
-		d, err := time.ParseDuration(raw)
-		if err != nil || d <= 0 {
-			return fmt.Errorf("SHIPMENT_ARRIVAL_GRACE: %q is not a positive Go duration (e.g. 120h)", raw)
-		}
-		rt.arrivalGrace = d
+	var err error
+	if rt.arrivalGrace, err = positiveDuration("SHIPMENT_ARRIVAL_GRACE", env("SHIPMENT_ARRIVAL_GRACE"), "120h", inboundshipment.DefaultArrivalGrace); err != nil {
+		return err
 	}
+	if rt.receiptStallGrace, err = positiveDuration("SHIPMENT_RECEIPT_STALL_GRACE", env("SHIPMENT_RECEIPT_STALL_GRACE"), "48h", inboundshipment.DefaultReceiptStallGrace); err != nil {
+		return err
+	}
+	rt.overdueSweepInterval = defaultOverdueSweepInterval
 	if raw := strings.TrimSpace(env("SHIPMENT_OVERDUE_SWEEP_INTERVAL")); raw != "" {
 		d, err := time.ParseDuration(raw)
 		if err != nil || d < 0 {
@@ -33,4 +34,17 @@ func loadOverdue(env func(string) string, rt *runtimeEnv) error {
 		rt.overdueSweepInterval = d
 	}
 	return nil
+}
+
+// positiveDuration reads the value of the variable name as a Go duration > 0, def when unset.
+func positiveDuration(name, value, example string, def time.Duration) (time.Duration, error) {
+	raw := strings.TrimSpace(value)
+	if raw == "" {
+		return def, nil
+	}
+	d, err := time.ParseDuration(raw)
+	if err != nil || d <= 0 {
+		return 0, fmt.Errorf("%s: %q is not a positive Go duration (e.g. %s)", name, raw, example)
+	}
+	return d, nil
 }

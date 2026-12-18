@@ -75,10 +75,12 @@ func (s *Shipment) RecordReceipt(r Receipt, now time.Time) ([]shared.Event, erro
 		return nil, err
 	}
 	at := now.UTC()
+	answeredBefore := s.answered()
 	var events []shared.Event
 	for _, rc := range norm {
 		events = append(events, s.apply(rc, at)...)
 	}
+	s.noteReceipt(answeredBefore, at)
 	s.version++
 	if !s.allAnswered() {
 		s.state = Receiving

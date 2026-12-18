@@ -37,6 +37,7 @@ func Run(t *testing.T, newEnv func(t *testing.T) Env) {
 		keyset(t, newEnv(t).Shipments)
 	})
 	t.Run("a cursor inside a shippedAt tie resumes at the next id", func(t *testing.T) { cursorInsideATie(t, newEnv(t).Shipments) })
+	runStalled(t, newEnv)
 }
 
 func must(t *testing.T, err error) {
@@ -56,7 +57,7 @@ func sscc(t *testing.T, serial string) string {
 // draft saves a DRAFT shipment with one carton.
 func draft(t *testing.T, repo ports.ShipmentRepository, id, serial string) *inboundshipment.Shipment {
 	t.Helper()
-	s, err := inboundshipment.Create(inboundshipment.NewShipment{ID: inboundshipment.ID(id), PlanID: "pln-1", SellerID: "S-1", NodeID: "n-1"}, created)
+	s, err := inboundshipment.Create(inboundshipment.NewShipment{ID: inboundshipment.ID(id), PlanID: "pln-1", SellerID: "S-1", NodeID: nodeID}, created)
 	must(t, err)
 	must(t, repo.Save(ctx, s))
 	g, err := gs1.NewGTIN("0614141000012")
@@ -141,8 +142,8 @@ func keyset(t *testing.T, repo ports.ShipmentRepository) {
 	bound := base.Add(2 * time.Hour)
 	all, err := repo.ListOverdueCandidates(ctx, bound, views.OverdueCandidate{}, 10)
 	wantIDs(t, "all candidates", all, err, "shp-a", "shp-b", "shp-c")
-	if !all[0].ShippedAt.Equal(base) || all[0].ShippedAt.Location() != time.UTC {
-		t.Fatalf("shippedAt %v", all[0].ShippedAt)
+	if !all[0].Since.Equal(base) || all[0].Since.Location() != time.UTC {
+		t.Fatalf("shippedAt %v", all[0].Since)
 	}
 	first, err := repo.ListOverdueCandidates(ctx, bound, views.OverdueCandidate{}, 2)
 	wantIDs(t, "bounded page", first, err, "shp-a", "shp-b")

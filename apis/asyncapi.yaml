@@ -711,12 +711,16 @@ components:
             shippedAt: '2026-10-24T13:00:00Z'
     InboundShipmentArrivalOverdue:
       name: InboundShipmentArrivalOverdue
-      x-no-consumer-reason: New exception fact (ADR 0025); no context consumes it yet (candidate readers are exception-management and node-performance). Published to the events topic so an agreed consumer can subscribe without a breaking change.
-      title: An in-transit shipment was not received by its expected arrival
-      summary: An in-transit shipment was not received by its expected arrival.
-      description: '`type` = `com.retailnetwork.partner.seller-inbound.inboundshipment.InboundShipmentArrivalOverdue`; subject and key = the aggregate root id; stream `events`. Raised once per shipment by
-        the overdue sweep (FlagOverdueShipments) when a `SHIPPED` shipment has no receipt strictly after `expectedBy` = `shippedAt` + `SHIPMENT_ARRIVAL_GRACE` (default 120h; the model carries no estimated
-        arrival). `detectedAt` is the sweep instant. The shipment stays `SHIPPED`; a later vendor receipt is accepted as before and `InboundShipmentReceived` carries nothing new.'
+      x-no-consumer-reason: New exception fact (ADR 0025, phase RECEIVING added by ADR 0026); no context consumes it yet (candidate readers are exception-management and node-performance). Published to the events topic so an agreed consumer can subscribe without a breaking change.
+      title: The goods of a shipment were not received by when they were expected
+      summary: An in-transit shipment was not received by its expected arrival, or its receiving stopped short.
+      description: '`type` = `com.retailnetwork.partner.seller-inbound.inboundshipment.InboundShipmentArrivalOverdue`; subject and key = the aggregate root id; stream `events`. Raised by the overdue
+        sweep (FlagOverdueShipments) in one of two phases. `IN_TRANSIT` (ADR 0025), once per shipment: a `SHIPPED` shipment has no receipt strictly after `expectedBy` = `shippedAt` + `SHIPMENT_ARRIVAL_GRACE`
+        (default 120h; the model carries no estimated arrival); the shipment stays `SHIPPED`. `RECEIVING` (ADR 0026), once per stall: a `RECEIVING` shipment (a partial vendor receipt) made no receiving
+        progress strictly after `expectedBy` = `lastReceiptAt` + `SHIPMENT_RECEIPT_STALL_GRACE` (default 48h); the shipment stays `RECEIVING`, the next receipt that answers a carton for the first time
+        clears the stall, closing clears it, and a new stall after that raises the fact again. `outstanding` is what the network still waits for. `detectedAt` is the sweep instant. Nothing is cancelled or
+        closed automatically; a later vendor receipt is accepted as before and `InboundShipmentReceived` carries nothing new. The three fields of ADR 0026 were added additively to v1: an event without `phase`
+        is an `IN_TRANSIT` one.'
       contentType: application/cloudevents+json
       tags:
       - name: inboundshipment
@@ -742,6 +746,42 @@ components:
             shippedAt: '2026-10-24T13:00:00Z'
             expectedBy: '2026-10-29T13:00:00Z'
             detectedAt: '2026-10-29T13:15:00Z'
+            phase: IN_TRANSIT
+            outstanding:
+              openCartons: 2
+              lines:
+              - catalogItemId: item-0f3a91
+                gtin: '00614141000012'
+                expectedQtyEaches: 24
+                receivedQtyEaches: 0
+      - name: inboundShipmentReceiptStalled
+        summary: A partly received shipment whose receiving stopped two days ago.
+        payload:
+          specversion: '1.0'
+          id: 4d2c8e1a-6b3f-4a7e-8c9d-1e2f3a4b5c6d
+          source: /retailnetwork/seller-inbound
+          type: com.retailnetwork.partner.seller-inbound.inboundshipment.InboundShipmentArrivalOverdue
+          subject: shp-0f3a91
+          time: '2026-10-28T09:15:00Z'
+          datacontenttype: application/json
+          dataschema: urn:retailnetwork:seller-inbound:events:InboundShipmentArrivalOverdue:v1
+          data:
+            shipmentId: shp-0f3a91
+            planId: pln-0f3a91
+            sellerId: seller-77
+            nodeId: node-0f3a91
+            shippedAt: '2026-10-24T13:00:00Z'
+            expectedBy: '2026-10-28T09:00:00Z'
+            detectedAt: '2026-10-28T09:15:00Z'
+            phase: RECEIVING
+            lastReceiptAt: '2026-10-26T09:00:00Z'
+            outstanding:
+              openCartons: 1
+              lines:
+              - catalogItemId: item-0f3a91
+                gtin: '00614141000012'
+                expectedQtyEaches: 24
+                receivedQtyEaches: 12
     InboundShipmentReceived:
       name: InboundShipmentReceived
       title: The vendor's receipt closed the shipment
@@ -1846,10 +1886,53 @@ components:
               expectedBy:
                 type: string
                 format: date-time
-                description: shippedAt + SHIPMENT_ARRIVAL_GRACE.
+                description: shippedAt + SHIPMENT_ARRIVAL_GRACE in phase IN_TRANSIT; lastReceiptAt + SHIPMENT_RECEIPT_STALL_GRACE in phase RECEIVING.
               detectedAt:
                 type: string
                 format: date-time
+              phase:
+                type: string
+                enum:
+                - IN_TRANSIT
+                - RECEIVING
+                description: Which part of the arrival is overdue (ADR 0026). Always sent since ADR 0026; an event without it is IN_TRANSIT.
+              lastReceiptAt:
+                type: string
+                format: date-time
+                description: Phase RECEIVING only (omitted otherwise) - when receiving of the shipment last made progress (a carton answered for the first time).
+              outstanding:
+                type: object
+                description: What the network still waits for (ADR 0026). Always sent since ADR 0026.
+                required:
+                - openCartons
+                - lines
+                properties:
+                  openCartons:
+                    type: integer
+                    minimum: 0
+                    description: Manifest cartons without a vendor answer yet.
+                  lines:
+                    type: array
+                    description: Every manifest line (catalogItemId, gtin) not received in full, sorted by gtin then catalogItemId; received counts only the cartons answered RECEIVED (the vendor's count where it counted, else the manifest).
+                    items:
+                      type: object
+                      required:
+                      - catalogItemId
+                      - gtin
+                      - expectedQtyEaches
+                      - receivedQtyEaches
+                      properties:
+                        catalogItemId:
+                          type: string
+                        gtin:
+                          type: string
+                          description: The manifest GTIN (14 digits).
+                        expectedQtyEaches:
+                          type: integer
+                          minimum: 1
+                        receivedQtyEaches:
+                          type: integer
+                          minimum: 0
     InboundShipmentReceivedEvent:
       allOf:
       - $ref: '#/components/schemas/CloudEventEnvelope'

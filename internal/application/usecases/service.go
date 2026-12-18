@@ -47,6 +47,10 @@ type Config struct {
 	// OverdueSweepPage bounds one overdue pass (0 = DefaultOverdueSweepPage).
 	ArrivalGrace     time.Duration
 	OverdueSweepPage int
+	// ReceiptStallGrace is how long a RECEIVING shipment may go without
+	// receiving progress before its receipt is flagged stalled
+	// (SHIPMENT_RECEIPT_STALL_GRACE; 0 = 48h, ADR 0026).
+	ReceiptStallGrace time.Duration
 }
 
 // DefaultSsccIssueAttempts is the default of Config.SsccIssueAttempts.
@@ -88,8 +92,10 @@ type Deps struct {
 type Service struct {
 	d   Deps
 	cfg Config
-	// overdue is the rotating cursor of the overdue sweep.
+	// overdue and stalled are the rotating cursors of the overdue sweep's two
+	// pages (in transit, ADR 0025; receipt stalled, ADR 0026).
 	overdue overdueCursor
+	stalled overdueCursor
 }
 
 // New builds the service, filling the Config defaults.
@@ -102,6 +108,9 @@ func New(d Deps, cfg Config) *Service {
 	}
 	if cfg.ArrivalGrace <= 0 {
 		cfg.ArrivalGrace = inboundshipment.DefaultArrivalGrace
+	}
+	if cfg.ReceiptStallGrace <= 0 {
+		cfg.ReceiptStallGrace = inboundshipment.DefaultReceiptStallGrace
 	}
 	if cfg.OverdueSweepPage <= 0 {
 		cfg.OverdueSweepPage = DefaultOverdueSweepPage

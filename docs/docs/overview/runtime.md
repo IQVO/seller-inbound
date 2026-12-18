@@ -42,7 +42,8 @@ absolute http(s) URL the card advertises) is mandatory; the chart deploys it beh
 | `LOW_COVER_DAYS` | `28` | The low-cover threshold T in days, 1 to 365 (ADR 0021): an item is low when both its trailing and its forecast look are under T. Any other value is a boot error. |
 | `PLACEMENT_OPTIONS_ENABLED` | `false` | Opens `GET /inbound-plans/{planId}/placement-options` and `POST /inbound-plans/{planId}/placement-confirmation` (ADR 0023). Off: both answer `404 not-found` and a plan flows exactly as before. A value that is not a boolean is a boot error. |
 | `SHIPMENT_ARRIVAL_GRACE` | `120h` | Go duration > 0 (ADR 0025): a `SHIPPED` shipment with no receipt strictly after `shippedAt` + this grace is flagged overdue. Any other value is a boot error naming the variable. |
-| `SHIPMENT_OVERDUE_SWEEP_INTERVAL` | `15m` | Go duration >= 0 (ADR 0025): how often the arrival overdue sweep runs (one bounded page of 100 per pass); `0` turns it off. |
+| `SHIPMENT_OVERDUE_SWEEP_INTERVAL` | `15m` | Go duration >= 0 (ADR 0025): how often the arrival overdue sweep runs (one bounded page of 100 per pass, and one of stalled receipts, ADR 0026); `0` turns it off. |
+| `SHIPMENT_RECEIPT_STALL_GRACE` | `48h` | Go duration > 0 (ADR 0026): a `RECEIVING` shipment with no receiving progress strictly after `lastReceiptAt` + this grace is flagged stalled. Any other value is a boot error naming the variable. |
 | `HTTP_ADDR` | `:8080` | Listen address. |
 | `OUTBOX_RELAY_INTERVAL` | `1s` | Poll interval of the relay (Go duration or seconds). |
 | `OUTBOX_MAX_ATTEMPTS` | `20` | Failures before the relay excludes a row; `0` = unlimited. |

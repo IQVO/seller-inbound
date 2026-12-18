@@ -10,11 +10,11 @@ import (
 func TestOverdueSettingsDefaultAndParse(t *testing.T) {
 	env := validEnv()
 	rt, err := loadRuntime(lookup(env))
-	if err != nil || rt.arrivalGrace != 120*time.Hour || rt.overdueSweepInterval != 15*time.Minute {
-		t.Fatalf("defaults = grace %v interval %v err %v, want 120h and 15m", rt.arrivalGrace, rt.overdueSweepInterval, err)
+	if err != nil || rt.arrivalGrace != 120*time.Hour || rt.overdueSweepInterval != 15*time.Minute || rt.receiptStallGrace != 48*time.Hour {
+		t.Fatalf("defaults = grace %v interval %v stall %v err %v, want 120h, 15m and 48h", rt.arrivalGrace, rt.overdueSweepInterval, rt.receiptStallGrace, err)
 	}
-	env["SHIPMENT_ARRIVAL_GRACE"], env["SHIPMENT_OVERDUE_SWEEP_INTERVAL"] = "72h", "0"
-	if rt, err = loadRuntime(lookup(env)); err != nil || rt.arrivalGrace != 72*time.Hour || rt.overdueSweepInterval != 0 {
+	env["SHIPMENT_ARRIVAL_GRACE"], env["SHIPMENT_OVERDUE_SWEEP_INTERVAL"], env["SHIPMENT_RECEIPT_STALL_GRACE"] = "72h", "0", "36h"
+	if rt, err = loadRuntime(lookup(env)); err != nil || rt.arrivalGrace != 72*time.Hour || rt.overdueSweepInterval != 0 || rt.receiptStallGrace != 36*time.Hour {
 		t.Fatalf("set = grace %v interval %v err %v", rt.arrivalGrace, rt.overdueSweepInterval, err)
 	}
 }
@@ -26,12 +26,18 @@ func TestOverdueSettingsRefuseBadValuesWithTheExactMessage(t *testing.T) {
 	interval := func(v string) string {
 		return `SHIPMENT_OVERDUE_SWEEP_INTERVAL: "` + v + `" is not a Go duration >= 0 (e.g. 15m; 0 turns the sweep off)`
 	}
+	stall := func(v string) string {
+		return `SHIPMENT_RECEIPT_STALL_GRACE: "` + v + `" is not a positive Go duration (e.g. 48h)`
+	}
 	for _, tc := range []struct{ name, value, want string }{
 		{"SHIPMENT_ARRIVAL_GRACE", "soon", grace("soon")},
 		{"SHIPMENT_ARRIVAL_GRACE", "0", grace("0")},
 		{"SHIPMENT_ARRIVAL_GRACE", "-1h", grace("-1h")},
 		{"SHIPMENT_OVERDUE_SWEEP_INTERVAL", "often", interval("often")},
 		{"SHIPMENT_OVERDUE_SWEEP_INTERVAL", "-1m", interval("-1m")},
+		{"SHIPMENT_RECEIPT_STALL_GRACE", "later", stall("later")},
+		{"SHIPMENT_RECEIPT_STALL_GRACE", "0", stall("0")},
+		{"SHIPMENT_RECEIPT_STALL_GRACE", "-1h", stall("-1h")},
 	} {
 		env := validEnv()
 		env[tc.name] = tc.value
