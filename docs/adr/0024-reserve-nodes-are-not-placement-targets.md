@@ -2,11 +2,11 @@
 
 ## Status
 
-Proposed (2026-12-04). Amends [ADR 0012](./0012-the-placement-advisory.md) (the candidate rule),
+Accepted (2026-12-04). Amends [ADR 0012](./0012-the-placement-advisory.md) (the candidate rule),
 [ADR 0015](./0015-inbound-capacity-allocation.md) (the `capacity-split-v1` recipients) and
 [ADR 0023](./0023-placement-options-on-an-inbound-plan.md) (`BEST_SINGLE` candidates), which inherit the rule. Design:
 campaign row F29a (seller-inbound exclusion), `design-n1.md` section "F29 Reserve node role and promise against reserve
-stock". The design named no ADR number for this repo: 0024 is the next free one on develop `803ba91` (F30 took 0023).
+stock". The design named no ADR number for this repo: 0024 is the next free one on develop `803ba91` (F30 took 0023). Implemented on `develop` (status updated 2026-12-18 from Proposed; see commit a68ec40).
 
 ## Context
 

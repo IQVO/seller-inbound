@@ -2,9 +2,9 @@
 
 ## Status
 
-Proposed (2026-12-17). Amends [ADR 0025](./0025-an-overdue-in-transit-shipment-is-flagged.md) (a second page of the
+Accepted (2026-12-17). Amends [ADR 0025](./0025-an-overdue-in-transit-shipment-is-flagged.md) (a second page of the
 same sweep, three additive fields on its event), [ADR 0002](./0002-aggregates-and-invariants.md) (two new instants on
-the InboundShipment aggregate) and [ADR 0004](./0004-cloudevents-envelope-and-type-catalogue.md) (no new type).
+the InboundShipment aggregate) and [ADR 0004](./0004-cloudevents-envelope-and-type-catalogue.md) (no new type). Implemented on `develop` (status updated 2026-12-18 from Proposed; see commit 8deb9f0).
 
 ## Context
 

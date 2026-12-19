@@ -2,9 +2,9 @@
 
 ## Status
 
-Proposed (2026-12-04). Builds on [ADR 0012](./0012-the-placement-advisory.md) (the demand view and the advisory
+Accepted (2026-12-04). Builds on [ADR 0012](./0012-the-placement-advisory.md) (the demand view and the advisory
 stance) and [ADR 0019](./0019-demand-forecast-and-the-event-calendar.md) (the forecast basis). Design: campaign row
-F27, `design-n1.md`.
+F27, `design-n1.md`. Implemented on `develop` (status updated 2026-12-18 from Proposed; see commit 0513e85).
 
 ## Context
 

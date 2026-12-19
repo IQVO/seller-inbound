@@ -2,11 +2,11 @@
 
 ## Status
 
-Proposed (2026-12-04). Amends [ADR 0005](./0005-seller-compliance-scorecard.md) (A3: the scorecard gains a cover
+Accepted (2026-12-04). Amends [ADR 0005](./0005-seller-compliance-scorecard.md) (A3: the scorecard gains a cover
 measure; A4 stays: informational, never acts) and [ADR 0015](./0015-inbound-capacity-allocation.md) (the allocation read
 gains an outlook). Builds on [ADR 0019](./0019-demand-forecast-and-the-event-calendar.md) (the forecast) and
 [ADR 0017](./0017-analytics-read-side.md) (the projector). Design: campaign row F31, `design-n1.md`. The design named
-ADR 0022; 0021 was the next free number on develop `2821481`.
+ADR 0022; 0021 was the next free number on develop `2821481`. Implemented on `develop` (status updated 2026-12-18 from Proposed; see commit 9727791).
 
 ## Context
 
