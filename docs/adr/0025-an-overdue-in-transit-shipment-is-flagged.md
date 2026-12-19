@@ -2,10 +2,10 @@
 
 ## Status
 
-Proposed (2026-12-13). Amends [ADR 0002](./0002-aggregates-and-invariants.md) (a new instant on the InboundShipment
+Accepted (2026-12-13). Amends [ADR 0002](./0002-aggregates-and-invariants.md) (a new instant on the InboundShipment
 aggregate) and [ADR 0004](./0004-cloudevents-envelope-and-type-catalogue.md) (one new published type). Amended by
 [ADR 0026](./0026-a-stalled-partial-receipt-is-flagged.md): a `RECEIVING` shipment whose receiving stalls is flagged by
-the same sweep, and the event gained `phase`, `lastReceiptAt` and `outstanding` additively.
+the same sweep, and the event gained `phase`, `lastReceiptAt` and `outstanding` additively. Implemented on `develop` (status updated 2026-12-18 from Proposed; see commit 45107b1).
 
 ## Context
 

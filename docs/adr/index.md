@@ -32,11 +32,11 @@ The *Status* column is copied from each ADR's own `## Status` section.
 | [0016](./0016-start-the-order-sourcing-consumer.md) | Start the order-sourcing consumer | Accepted (2026-11-14) |
 | [0017](./0017-analytics-read-side.md) | Analytics read side (projector and reports) | Accepted (2026-11-17) |
 | [0018](./0018-every-problem-type-has-a-replay-class.md) | Every problem type has a replay class; a retryable refusal is not stored | Accepted (2026-11-20) |
-| [0019](./0019-demand-forecast-and-the-event-calendar.md) | Demand forecast and the event calendar | Proposed (2026-12-04); amends 0012 and 0017 |
-| [0020](./0020-fast-node-assortment-advisory.md) | Fast-node assortment advisory | Proposed (2026-12-04); builds on 0012 and 0019 |
-| [0021](./0021-capacity-outlook-and-days-of-supply.md) | Capacity outlook and days of supply | Proposed (2026-12-04); amends 0005 and 0015 |
-| [0022](./0022-placement-availability-is-per-owner.md) | Placement availability is per owner | Proposed (2026-12-04); amends 0012 |
-| [0023](./0023-placement-options-on-an-inbound-plan.md) | Placement options on an inbound plan | Proposed (2026-12-04); amends 0015, supersedes the manual linkage of 0012 for plans |
-| [0024](./0024-reserve-nodes-are-not-placement-targets.md) | Reserve nodes are not placement targets | Proposed (2026-12-04); amends 0012, 0015 and 0023 candidate rules |
-| [0025](./0025-an-overdue-in-transit-shipment-is-flagged.md) | An overdue in-transit shipment is flagged | Proposed (2026-12-13); amends 0002 and 0004; amended by 0026 |
-| [0026](./0026-a-stalled-partial-receipt-is-flagged.md) | A stalled partial receipt is flagged | Proposed (2026-12-17); amends 0002, 0004 and 0025 |
+| [0019](./0019-demand-forecast-and-the-event-calendar.md) | Demand forecast and the event calendar | Accepted (2026-12-04); amends 0012 and 0017 |
+| [0020](./0020-fast-node-assortment-advisory.md) | Fast-node assortment advisory | Accepted (2026-12-04); builds on 0012 and 0019 |
+| [0021](./0021-capacity-outlook-and-days-of-supply.md) | Capacity outlook and days of supply | Accepted (2026-12-04); amends 0005 and 0015 |
+| [0022](./0022-placement-availability-is-per-owner.md) | Placement availability is per owner | Accepted (2026-12-04); amends 0012 |
+| [0023](./0023-placement-options-on-an-inbound-plan.md) | Placement options on an inbound plan | Accepted (2026-12-04); amends 0015, supersedes the manual linkage of 0012 for plans |
+| [0024](./0024-reserve-nodes-are-not-placement-targets.md) | Reserve nodes are not placement targets | Accepted (2026-12-04); amends 0012, 0015 and 0023 candidate rules |
+| [0025](./0025-an-overdue-in-transit-shipment-is-flagged.md) | An overdue in-transit shipment is flagged | Accepted (2026-12-13); amends 0002 and 0004; amended by 0026 |
+| [0026](./0026-a-stalled-partial-receipt-is-flagged.md) | A stalled partial receipt is flagged | Accepted (2026-12-17); amends 0002, 0004 and 0025 |

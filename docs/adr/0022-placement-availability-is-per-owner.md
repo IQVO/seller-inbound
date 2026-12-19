@@ -2,9 +2,9 @@
 
 ## Status
 
-Proposed (2026-12-04). Amends [ADR 0012](./0012-the-placement-advisory.md) (the availability half of the demand view).
+Accepted (2026-12-04). Amends [ADR 0012](./0012-the-placement-advisory.md) (the availability half of the demand view).
 Follows [ADR 0021](./0021-capacity-outlook-and-days-of-supply.md), whose design (F31, evidence 5) named the defect and
-recommended this separate fix (open question Q3).
+recommended this separate fix (open question Q3). Implemented on `develop` (status updated 2026-12-18 from Proposed; see commit eefb07c).
 
 ## Context
 

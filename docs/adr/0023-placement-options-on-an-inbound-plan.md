@@ -2,11 +2,11 @@
 
 ## Status
 
-Proposed (2026-12-04). Amends [ADR 0015](./0015-inbound-capacity-allocation.md) (the destination of a DRAFT plan may
+Accepted (2026-12-04). Amends [ADR 0015](./0015-inbound-capacity-allocation.md) (the destination of a DRAFT plan may
 change through the placement confirmation) and supersedes, for the inbound-plan flow only, the "linkage is manual" row of
 [ADR 0012](./0012-the-placement-advisory.md). Builds on [ADR 0019](./0019-demand-forecast-and-the-event-calendar.md) (the
 basis) and [ADR 0017](./0017-analytics-read-side.md) (the projector). Design: campaign row F30, `design-n1.md`. The design
-named ADR 0020; 0023 was the next free number on develop `2e7d80c` (0019 to 0022 are taken).
+named ADR 0020; 0023 was the next free number on develop `2e7d80c` (0019 to 0022 are taken). Implemented on `develop` (status updated 2026-12-18 from Proposed; see commit efbf810).
 
 ## Context
 

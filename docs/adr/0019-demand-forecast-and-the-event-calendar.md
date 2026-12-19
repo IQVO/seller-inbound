@@ -2,9 +2,9 @@
 
 ## Status
 
-Proposed (2026-12-04). Amends [ADR 0012](./0012-the-placement-advisory.md) (the basis of a placement plan is now a
+Accepted (2026-12-04). Amends [ADR 0012](./0012-the-placement-advisory.md) (the basis of a placement plan is now a
 parameter, not a constant) and [ADR 0017](./0017-analytics-read-side.md) (a fourth projected event type, and two
-extra facts the projector keeps for the hit rate). Design: campaign row F28, `design-n1.md`.
+extra facts the projector keeps for the hit rate). Design: campaign row F28, `design-n1.md`. Implemented on `develop` (status updated 2026-12-18 from Proposed; see commit 3d6b1b6).
 
 ## Context
 
