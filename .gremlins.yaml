@@ -27,6 +27,8 @@ unleash:
     # differs. See HARNESS.md's mutation-testing section for the
     # tagless-switch-under-reports pitfall before assuming a low number
     # means missing tests.
+    # The CI mutation-fast job runs `make mutation`: every internal/domain package, one at a time (MUTATION.md has the
+    # per-package numbers, last measured 2026-12-19 with the wave-2 model-based tests).
     # Measured 2026-11-15, `gremlins unleash` per package (the CI mutation-fast loop), efficacy / mutator coverage:
     # capacity 88.24% / 100.00% (45 killed, 6 lived), inboundplan 100.00% / 100.00%, inboundshipment 99.33% / 100.00%
     # (1 lived), network 100.00% / 95.65% (2 not covered), placementplan, scorecard, seller 100.00% / 100.00%,
