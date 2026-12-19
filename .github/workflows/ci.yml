@@ -187,7 +187,7 @@ jobs:
   # ============================================================
   mutation-fast:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
@@ -195,12 +195,11 @@ jobs:
           go-version-file: go.mod
       - name: Install gremlins
         run: go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.6.0
+      # Every internal/domain package (each class-A aggregate in PBT.md "Model-based coverage"
+      # plus the pure policies), one package at a time against .gremlins.yaml. The list lives in
+      # the Makefile (MUTATION_FAST_PKGS) so `make mutation` locally is exactly this job.
       - name: Mutation testing (every domain package)
-        run: |
-          for pkg in ./internal/domain/*/; do
-            echo "=== $pkg ==="
-            gremlins unleash "$pkg"
-          done
+        run: make mutation
 
   mutation:
     runs-on: ubuntu-latest

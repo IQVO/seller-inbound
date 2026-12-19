@@ -21,21 +21,24 @@ COVERAGE_OUT       := coverage.out
 COVERAGE_PKGS      := ./internal/domain/...,./internal/application/...,./internal/analytics/...
 COVERAGE_THRESHOLD := 90
 
-# The fast mutation subset — kept in sync with the `mutation-fast` CI job.
-# Thresholds/workers/timeout live in .gremlins.yaml so both use identical
-# settings. Pick your richest, most behaviourally-dense aggregate here —
-# not necessarily the biggest package, the one with the most branching
-# domain logic (see HARNESS.md's mutation-testing section).
-MUTATION_FAST_PKG  := ./internal/domain/inboundshipment
+# The blocking mutation set — the `mutation-fast` CI job runs `make mutation`,
+# so this list is the single source of truth. Thresholds/workers/timeout live
+# in .gremlins.yaml so both use identical settings. It is every package under
+# internal/domain (each class-A aggregate of PBT.md "Model-based coverage" and
+# the pure policies next to them), mutated one package at a time so a weak
+# package cannot hide behind a strong one in an aggregate score. `sort` keeps
+# the order stable on every make (wildcard order is not guaranteed).
+MUTATION_FAST_PKGS := $(sort $(wildcard ./internal/domain/*/))
 # The pure analytics read-model region (ADR 0017): KPI rules, range rules,
-# freshness. `make mutation` runs it after the domain package above.
+# freshness. Advisory only (`make mutation-analytics`): its mutator coverage
+# sits under the gate, see MUTATION.md.
 MUTATION_ANALYTICS_PKG := ./internal/analytics/report/
 # The exhaustive scheduled run — kept in sync with the `mutation` CI job.
 MUTATION_FULL_PKG  := ./internal/domain
 
 .DEFAULT_GOAL := help
 
-.PHONY: help build vet fmt fmt-check lint test coverage integration bdd arch-test mutation mutation-full vuln check check-all
+.PHONY: help build vet fmt fmt-check lint test coverage integration bdd arch-test mutation mutation-analytics mutation-full vuln check check-all
 
 help:
 	@echo "seller-inbound — local quality gate (targets mirror .github/workflows/ci.yml)"
@@ -52,7 +55,8 @@ help:
 	@echo "                 (testcontainers boots its own Postgres/Kafka; needs only Docker; not in check)"
 	@echo "  bdd            go test ./... -run TestFeatures -v — godog/Gherkin acceptance"
 	@echo "  arch-test      go test ./internal/architecture/... -v — hexagonal fitness"
-	@echo "  mutation       gremlins on $(MUTATION_FAST_PKG) and $(MUTATION_ANALYTICS_PKG) — the fast blocking subset"
+	@echo "  mutation       gremlins on every internal/domain package, one at a time — the blocking set (CI mutation-fast)"
+	@echo "  mutation-analytics  gremlins on $(MUTATION_ANALYTICS_PKG) — advisory, see MUTATION.md"
 	@echo "  mutation-full  gremlins on $(MUTATION_FULL_PKG) — the exhaustive scheduled run"
 	@echo "  vuln           govulncheck ./... — supply-chain / stdlib CVE sensor"
 	@echo "  prop           property tests (rapid) at 1000 checks per property"
@@ -127,7 +131,18 @@ mutation:
 		echo "  go install github.com/go-gremlins/gremlins/cmd/gremlins@$(GREMLINS_VERSION)"; \
 		exit 1; \
 	fi
-	$(GREMLINS) unleash $(MUTATION_FAST_PKG)
+	@for p in $(MUTATION_FAST_PKGS); do \
+		echo "=== $$p ==="; \
+		$(GREMLINS) unleash "$$p" || exit 1; \
+	done
+
+mutation-analytics:
+	@if ! command -v $(GREMLINS) >/dev/null 2>&1; then \
+		echo "gremlins is not installed (or not on PATH)."; \
+		echo "Install the exact version CI pins:"; \
+		echo "  go install github.com/go-gremlins/gremlins/cmd/gremlins@$(GREMLINS_VERSION)"; \
+		exit 1; \
+	fi
 	$(GREMLINS) unleash $(MUTATION_ANALYTICS_PKG)
 
 mutation-full:
