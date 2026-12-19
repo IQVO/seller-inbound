@@ -136,7 +136,7 @@ func (s *Server) handleListPlacementPlans(w http.ResponseWriter, r *http.Request
 	}{Items: out}
 	if len(items) == limit {
 		last := items[len(items)-1]
-		body.NextCursor = fmt.Sprintf("%s|%s", last.CreatedAt.UTC().Format(time.RFC3339), last.PlanID)
+		body.NextCursor = fmt.Sprintf("%s|%s", last.CreatedAt.UTC().Format(time.RFC3339Nano), last.PlanID)
 	}
 	writeJSON(w, http.StatusOK, body)
 }

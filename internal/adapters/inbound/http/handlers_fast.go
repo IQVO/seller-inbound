@@ -104,7 +104,7 @@ func (s *Server) handleGetFastAssortmentPlan(w http.ResponseWriter, r *http.Requ
 }
 
 // handleListFastAssortmentPlans pages the plans newest first with the fleet
-// keyset convention {items, nextCursor}; the cursor is "<createdAt RFC3339>|<planId>".
+// keyset convention {items, nextCursor}; the cursor is "<createdAt RFC3339 (fractional seconds kept)>|<planId>".
 func (s *Server) handleListFastAssortmentPlans(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	limit := 50
@@ -141,7 +141,7 @@ func (s *Server) handleListFastAssortmentPlans(w http.ResponseWriter, r *http.Re
 	}
 	if len(plans) == limit {
 		last := plans[len(plans)-1]
-		body.NextCursor = fmt.Sprintf("%s|%s", last.CreatedAt.UTC().Format(time.RFC3339), last.PlanID)
+		body.NextCursor = fmt.Sprintf("%s|%s", last.CreatedAt.UTC().Format(time.RFC3339Nano), last.PlanID)
 	}
 	writeJSON(w, http.StatusOK, body)
 }
