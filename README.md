@@ -214,7 +214,7 @@ Deployed, the remote is served by its own nginx pod behind the web gateway at `h
 - **Unit**: `make test` — domain, use cases, handlers, adapters.
 - **BDD**: `make bdd` — godog scenarios in `features/` (15 feature files).
 - **Integration**: `make integration` — testcontainers Postgres + Kafka.
-- **Mutation**: `make mutation` (blocking subset) / `make mutation-full` — gremlins, config in `.gremlins.yaml`.
+- **Mutation**: `make mutation` (gremlins once per `internal/domain` package, as the blocking CI job `mutation-fast`) / `make mutation-full` (`./internal/domain`) — config in `.gremlins.yaml`, per-package numbers in `MUTATION.md`.
 - **Architecture fitness**: `make arch-test` — `internal/architecture/` (hexagonal rule, CloudEvents-only, catalogue, Kafka rules, read-only MCP/A2A).
 - **Web**: lint/typecheck/test/build of `web/` against `warehouse-ui-kit`.
 
