@@ -26,14 +26,14 @@ info:
       the vendor's receipts (shipments closed, cartons received, discrepancies by kind, compliance violations). It is **informational**: the derived `complianceTier` (`GOOD`, `WATCH`,
       `AT_RISK`) suspends and blocks nothing; suspension stays the human `POST /sellers/{sellerId}/suspensions` command (ADR 0005). A rate whose denominator is zero is omitted, never `NaN`.
     - **No authentication** (consistent with the fleet): the seller is named in the request body and checked against its account.
-    - Every `POST` takes `Idempotency-Key` (1 to 128 printable ASCII characters; missing is `400 idempotency-key-required`, malformed `400 idempotency-key-invalid`); a repeat replays the first response with `Idempotency-Replayed: true` when that response was a success or a refusal that is final for the request (`invalid-cover-days`, `invalid-sscc`), and the same key on a different method, path or body is `409 idempotency-key-reused`. A refusal that depends on state that can change (`validation-failed`, `case-pack-not-uniform`, `case-qty-mismatches-gtin`, `carton-overweight`, `carton-oversize`, `carton-contents-mismatch-plan`, `inbound-capacity-exceeded`, `network-split-destination`, `network-split-unavailable`, `not-found`, `seller-suspended`, `seller-exists`, `node-cannot-receive`, `sscc-not-unique`, `shipment-not-labelled`, `illegal-transition` and `concurrent-update`) is NOT stored: the key is released and the same `Idempotency-Key` executes the request again.
+    - Every `POST` takes `Idempotency-Key` (1 to 128 printable ASCII characters; missing is `400 idempotency-key-required`, malformed `400 idempotency-key-invalid`); a repeat replays the first response with `Idempotency-Replayed: true` when that response was a success or a refusal that is final for the request (`invalid-cover-days`, `invalid-sscc`), and the same key on a different method, path or body is `409 idempotency-key-reused`. A refusal that depends on state that can change (`validation-failed`, `case-pack-not-uniform`, `case-qty-mismatches-gtin`, `carton-overweight`, `carton-oversize`, `carton-contents-mismatch-plan`, `inbound-capacity-exceeded`, `network-split-destination`, `network-split-unavailable`, `not-found`, `seller-suspended`, `seller-exists`, `node-cannot-receive`, `node-not-fast`, `sscc-not-unique`, `shipment-not-labelled`, `illegal-transition` and `concurrent-update`) is NOT stored: the key is released and the same `Idempotency-Key` executes the request again.
     - A NUL character (U+0000) is refused before anything else runs: in a path it is `404 not-found`; in a query string or a JSON body it is `422 validation-failed`, and the `Idempotency-Key` of such a request is not recorded.
       Request bodies are decoded strictly: an unknown field, malformed JSON, an empty body where one is required, trailing data or a body over 4 MiB is `422 validation-failed`.
     - Errors are RFC 9457 `application/problem+json`; the shared problem types are `not-found` 404, `illegal-transition` 409, `concurrent-update` 409 and
       `validation-failed` 422, plus one slug per model `Err...` name.
     - Suspending a suspended seller and reinstating an active one answer `200` with the account and publish no event (ADR 0002 A3). Every other command finds the state it
       needs or answers `illegal-transition`.
-    - Events (AsyncAPI `apis/asyncapi.yaml`): ten types. `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `PlacementPlanSuggested`, `SellerSuspended` and `SellerReinstated` go only to the events topic; the other four (`SellerOnboarded`, `InboundPlanConfirmed`, `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`) go to the analytics topic.
+    - Events (AsyncAPI `apis/asyncapi.yaml`): fifteen types. `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `InboundShipmentArrivalOverdue`, `PlacementPlanSuggested`, `FastAssortmentSuggested`, `SellerSuspended` and `SellerReinstated` go only to the events topic; the other seven (`SellerOnboarded`, `InboundPlanConfirmed`, `InboundPlacementConfirmed`, `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`, `DemandForecastScored`, `SellerItemCoverChanged`) go to the analytics topic.
   contact:
     name: seller-inbound maintainers
     url: https://github.com/IQVO/seller-inbound
@@ -50,6 +50,10 @@ tags:
   description: Cartons with SSCCs, label data and the ship command.
 - name: Placement
   description: Roadmap feature F6 (ADR 0012). Where forward stock belongs.
+- name: Demand Forecast
+  description: Roadmap feature F28 (ADR 0019). The declared demand calendar and the forward regional demand forecast, off by default (FORECAST_ENABLED).
+- name: Fast Assortment
+  description: Roadmap feature F27 (ADR 0020). Which items a fast node should hold in its declared fast assortment volume; opt-in, off by default (FAST_ASSORTMENT_ENABLED).
 - name: Reports
   description: Read-only analytics reports (ADR 0017), served by the separate `si-reports` process over the analytics projection of this context's own events. Off by default in the chart.
 paths:
@@ -191,6 +195,10 @@ paths:
         is 2.0 or more, or there are 5 or more violations; otherwise `WATCH` when the rate is below 0.98, the discrepancy rate is 0.5 or more, or there is at least 1 violation; otherwise `GOOD`.
         The tier is **informational**: it changes nothing about the seller, who stays `ACTIVE` or `SUSPENDED` by the human commands only. A suspended seller has a scorecard too.
         The read publishes no event.
+
+        `assessedItems`, `lowCoverItems` and `lowCoverShare` are the days-of-supply measure (ADR 0021): of the seller's items with demand, how many were assessed and how many are
+        low on cover (both the trailing and the forecast look under `LOW_COVER_DAYS`). They read the CURRENT assessment, so the `window` parameter does not apply to them; they are
+        `0` while `COVER_ENABLED` is off or nothing is assessed, `lowCoverShare` is omitted when `assessedItems` is 0 (four decimals), and they never enter `complianceTier`.
       parameters:
       - $ref: '#/components/parameters/SellerIdPath'
       - $ref: '#/components/parameters/ScorecardWindow'
@@ -219,6 +227,9 @@ paths:
                       Short: 2
                     complianceViolations: 1
                     complianceTier: WATCH
+                    assessedItems: 8
+                    lowCoverItems: 2
+                    lowCoverShare: 0.25
                 noShipments:
                   summary: A seller with no closed shipment in the window; the rates are omitted
                   value:
@@ -232,6 +243,8 @@ paths:
                     discrepanciesByKind: {}
                     complianceViolations: 0
                     complianceTier: GOOD
+                    assessedItems: 0
+                    lowCoverItems: 0
         '400':
           $ref: '#/components/responses/InvalidWindow'
         '404':
@@ -256,8 +269,21 @@ paths:
         `month` is a `YYYY-MM` key and defaults to the current month. The gate itself is enforced only when the node's declared
         monthly volume AND every line's seller-declared `unitVolumeDm3` are known; otherwise the plan is allowed and carries
         `capacityEnforced: false` (record-and-allow, ADR 0015).
+
+        `outlook=true` adds an `outlook` (ADR 0021): the current month and the next two, per node where the seller has a reservation in the current or the previous
+        month. `limitDm3` is the node's declared monthly volume x the seller's current tier factor (omitted when the node declares none); `reservedDm3` is 0 for an
+        `ESTIMATE` month; `expectedDm3` is the rounded mean of the seller's reservations at the node over the three months before this one that have a row (omitted without history);
+        `headroomDm3` is `limitDm3 - expectedDm3` (omitted if either is). `basis` is `DECLARED_FLAT`: node-topology declares ONE monthly volume, so the forward months carry it flat;
+        this is an estimate, not a capacity plan. Without the query (or with `outlook=false`) the answer is the one it always was.
       parameters:
       - $ref: '#/components/parameters/SellerIdPath'
+      - name: outlook
+        in: query
+        required: false
+        description: '`true` adds the capacity outlook (ADR 0021); default `false`.'
+        schema:
+          type: boolean
+          default: false
       - name: month
         in: query
         required: false
@@ -423,6 +449,115 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/StateConflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /inbound-plans/{planId}/placement-options:
+    get:
+      tags:
+      - Inbound Plans
+      operationId: getInboundPlanPlacementOptions
+      summary: Read the placement options of a DRAFT inbound plan (GetInboundPlanPlacementOptions)
+      x-pagination-exempt: view
+      description: >-
+        ADR 0023: up to three options for where the plan's stock could land, each with an effort band and a
+        forecast coverage, ordered by `forecastCoverageBps` descending (an option without coverage last), then by
+        `optionId`. `CURRENT` is the plan as created; `BEST_SINGLE` is the ACTIVE vendor fulfilment centre that can
+        receive the plan's volume with the strictly highest coverage; `OPTIMIZED_SPLIT` is `NETWORK_SPLIT`
+        (`capacity-split-v1`, ADR 0015) at the ACTIVE inbound cross-dock with the best coverage. The effort band
+        counts the buildings that handle the shipment: `LOW` one node, `MEDIUM` two or three, `HIGH` four or more
+        (reserved: no option reaches it). `forecastCoverageBps` is the share, in basis points rounded down, of the
+        placement advice (ADR 0012, 14 cover days, on `basis`) the allocation meets; it is omitted when no item has
+        advice. Only a `DRAFT` plan has options (`illegal-transition` otherwise). Opt-in:
+        `PLACEMENT_OPTIONS_ENABLED` (default off): while off the route answers `404 not-found`.
+      parameters:
+      - $ref: '#/components/parameters/PlanIdPath'
+      responses:
+        '200':
+          description: The options of the plan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OfferedPlacementOptions'
+              example:
+                planId: pln-0f3a91
+                basis: demand-heat-v1
+                options:
+                - optionId: OPTIMIZED_SPLIT:ixd-1
+                  kind: OPTIMIZED_SPLIT
+                  placementOption: NETWORK_SPLIT
+                  destinationNodeId: ixd-1
+                  recipientNodeIds:
+                  - fc-a
+                  - fc-b
+                  effortBand: MEDIUM
+                  forecastCoverageBps: 10000
+                  coveredRegions:
+                  - reg-east
+                  capacityEnforced: true
+                  current: false
+                - optionId: CURRENT
+                  kind: CURRENT
+                  placementOption: SELLER_SPLIT
+                  destinationNodeId: ixd-1
+                  recipientNodeIds:
+                  - ixd-1
+                  effortBand: LOW
+                  forecastCoverageBps: 0
+                  coveredRegions: []
+                  capacityEnforced: true
+                  current: true
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/StateConflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /inbound-plans/{planId}/placement-confirmation:
+    post:
+      tags:
+      - Inbound Plans
+      operationId: confirmInboundPlanPlacement
+      summary: Confirm a placement option of a DRAFT inbound plan (ConfirmInboundPlanPlacement)
+      description: >-
+        ADR 0023: the seller picks one of the options of `GET .../placement-options`. The options are recomputed
+        and an `optionId` no longer offered is `409 placement-option-stale` (read the options again). For an option
+        other than the plan's current one the DRAFT plan is RE-HOMED in one transaction: its destination, placement
+        option, redistribution and recorded basis change, the reservation of the plan's creation month moves from
+        the old destination to the new one and the capacity is re-checked (`inbound-capacity-exceeded` leaves the
+        old reservation untouched). Choosing the current option records the choice and changes nothing. Publishes
+        `InboundPlacementConfirmed` (analytics). It does NOT confirm the plan: `POST .../confirmations` stays the
+        only door to `CONFIRMED`. The route name is singular because the choice is one-shot, unlike the plural
+        `confirmations` and `cancellations` of the plan. Opt-in: `PLACEMENT_OPTIONS_ENABLED` (default off): while
+        off the route answers `404 not-found`.
+      parameters:
+      - $ref: '#/components/parameters/PlanIdPath'
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PlacementChoiceRequest'
+            example:
+              optionId: OPTIMIZED_SPLIT:ixd-1
+      responses:
+        '200':
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          description: The choice and the plan as it now stands.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PlacementChoice'
+        '400':
+          $ref: '#/components/responses/IdempotencyKeyProblem'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/StateConflict'
+        '422':
+          $ref: '#/components/responses/ValidationProblem'
         '500':
           $ref: '#/components/responses/InternalError'
   /inbound-plans/{planId}/cancellations:
@@ -751,6 +886,10 @@ paths:
         plan for the same (sellerId, catalogItemId) supersedes the previous
         one. Publishes PlacementPlanSuggested (analytics-only consumer in v1). A
         coverDays outside 1 to 90 is rejected with 400 invalid-cover-days.
+        ADR 0019: the optional `basis` picks the formula, `demand-heat-v1` (default) or
+        `demand-forecast-v1` (the same formula over the forecast of the cover horizon;
+        an item with no forecast row falls back to `demand-heat-v1`, and the plan
+        records the basis it really used). An unknown basis is `validation-failed`.
       parameters:
       - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
@@ -881,6 +1020,328 @@ paths:
           $ref: '#/components/responses/ValidationProblem'
         '500':
           $ref: '#/components/responses/InternalError'
+  /demand-calendar-entries:
+    post:
+      tags:
+      - Demand Forecast
+      operationId: createDemandCalendarEntry
+      summary: Declare a demand calendar entry (CreateDemandCalendarEntry)
+      description: >-
+        ADR 0019: the planner declares a holiday, a deal event or something else
+        that lifts (or dips) the demand of one region, or of every region when
+        `regionId` is omitted, over `startDate`..`endDate` (UTC dates, at most
+        31 days). `liftBps` is the lift in basis points (10000 = no effect, 30000
+        = three times). The forecast method `seasonal-calendar-v1` leaves the
+        weeks of an entry with a real lift out of the base and multiplies the
+        forecast of the weeks it touches. Raises no event.
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDemandCalendarEntryRequest'
+            example:
+              kind: DEAL_EVENT
+              regionId: reg-east
+              startDate: '2026-11-27'
+              endDate: '2026-11-30'
+              liftBps: 30000
+      responses:
+        '201':
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          description: The ACTIVE entry (or replayed for a known Idempotency-Key, when the first answer was stored).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemandCalendarEntry'
+        '400':
+          $ref: '#/components/responses/IdempotencyKeyProblem'
+        '409':
+          $ref: '#/components/responses/IdempotencyKeyProblem'
+        '422':
+          $ref: '#/components/responses/ValidationProblem'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags:
+      - Demand Forecast
+      operationId: listDemandCalendarEntries
+      summary: List the demand calendar entries
+      x-pagination-exempt: view
+      description: >-
+        Every entry, ordered by start date then id; `regionId` keeps the entries
+        of that region and the ones that apply to every region; `state` keeps
+        ACTIVE or RETIRED ones. The calendar is a short, planner-maintained list.
+      parameters:
+      - name: regionId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: state
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - ACTIVE
+          - RETIRED
+      responses:
+        '200':
+          description: The entries.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemandCalendarEntryList'
+        '422':
+          $ref: '#/components/responses/ValidationProblem'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /demand-calendar-entries/{entryId}/retirements:
+    post:
+      tags:
+      - Demand Forecast
+      operationId: retireDemandCalendarEntry
+      summary: Retire a demand calendar entry (RetireDemandCalendarEntry)
+      description: >-
+        An entry is retired, never deleted: the forecast stops reading it at its
+        next refresh. Refused with illegal-transition when already RETIRED.
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      - name: entryId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          description: The RETIRED entry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemandCalendarEntry'
+        '400':
+          $ref: '#/components/responses/IdempotencyKeyProblem'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/IdempotencyKeyProblem'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /demand-forecasts:
+    get:
+      tags:
+      - Demand Forecast
+      operationId: listDemandForecasts
+      summary: Read the forward demand forecast of one item
+      x-pagination-exempt: view
+      description: >-
+        ADR 0019: the stored rows of method `seasonal-calendar-v1` for one item,
+        one per (region, ISO week) whose Monday is in `[from, to)` (`from` is
+        aligned back to its Monday; defaults: the current week to 13 weeks
+        later; at most 26 weeks per query, so the answer is bounded by 26 weeks
+        times the regions). A row exists only with at least 4 usable weeks of
+        history; no row is a fact. A row is frozen once its week starts. The
+        route answers an empty list while `FORECAST_ENABLED` is off.
+      parameters:
+      - name: catalogItemId
+        in: query
+        required: true
+        schema:
+          type: string
+      - name: regionId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: The forecast rows, ordered by region then week.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DemandForecastList'
+        '422':
+          $ref: '#/components/responses/ValidationProblem'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /fast-assortment-plans:
+    post:
+      tags:
+      - Fast Assortment
+      operationId: computeFastAssortmentPlan
+      summary: Compute the fast assortment advisory of one node (ComputeFastAssortmentPlan)
+      description: >-
+        ADR 0020: ranks the items a FAST node should hold in the volume it declared
+        for its curated fast assortment. Method `fast-assortment-v1`, a pure greedy
+        fill: candidates are the node region's items with demand over the 28-day
+        window (or the forecast over the cover horizon with `basis`
+        `demand-forecast-v1`), the top 200 by units among those with a known unit
+        volume (the seller-declared `unitVolumeDm3` of an inbound plan line); each
+        pick maximises (coverUnits + 3 x ordersCompletedByThePick) / footprintDm3,
+        where an order is completed when every distinct item of it is in the
+        assortment, until nothing that fits is left. Orders come from
+        order-sourcing's `FulfillmentReleasedToNode.orderId`; an order with a line
+        outside the node's region is skipped and counted (`spreadOrders`). A new plan
+        supersedes the node's previous one. The plan is advice: nothing moves because
+        of it. Publishes FastAssortmentSuggested. The advisory is opt-in
+        (`FAST_ASSORTMENT_ENABLED`, default off): while off, or when the node declares
+        no fast assortment volume, or is not an ACTIVE vendor fulfilment centre, the
+        answer is `409 node-not-fast` and nothing is stored.
+      parameters:
+      - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ComputeFastAssortmentPlanRequest'
+            example:
+              nodeId: fc-a
+              coverDays: 7
+      responses:
+        '201':
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          description: The computed plan (or replayed for a known Idempotency-Key, when the first answer was stored).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FastAssortmentPlan'
+        '400':
+          $ref: '#/components/responses/IdempotencyKeyProblem'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/StateConflict'
+        '422':
+          $ref: '#/components/responses/ValidationProblem'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      tags:
+      - Fast Assortment
+      operationId: listFastAssortmentPlans
+      summary: Page the fast assortment plans, newest first
+      description: 'Keyset pagination: `limit` (1..100, default 50) and `cursor` = the `createdAt|planId` pair of the last item; the body carries {items, nextCursor}. Without `nodeId` every node is listed. The route answers an empty list while the advisory is off. A `sellerId` filter is out of scope (ADR 0020).'
+      parameters:
+      - name: nodeId
+        in: query
+        required: false
+        schema:
+          type: string
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 50
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+      responses:
+        '200':
+          description: One page of plans.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FastAssortmentPlanPage'
+        '422':
+          $ref: '#/components/responses/ValidationProblem'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /fast-assortment-plans/{planId}:
+    get:
+      tags:
+      - Fast Assortment
+      operationId: getFastAssortmentPlan
+      summary: Read one fast assortment plan in any state
+      description: Read-only; an unknown plan fails with not-found.
+      parameters:
+      - name: planId
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The plan.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FastAssortmentPlan'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /fast-assortment-plans/{planId}/coverage:
+    get:
+      tags:
+      - Fast Assortment
+      operationId: getFastAssortmentCoverage
+      summary: Measure a fast assortment plan against the released demand of its region
+      description: >-
+        ADR 0020: over `from..to` (dates, `to` inclusive; default the 28 days ending
+        today; at most 90 days) from the demand lines of the plan's region.
+        `hitRate` = units of advised items released to the node over units of advised
+        items released to the region. `completedOrderShare` = orders every item of
+        which is advised and which were released whole to the node, over the orders
+        every item of which is advised. A rate whose denominator is zero is omitted.
+      parameters:
+      - name: planId
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: from
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        required: false
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: The measure.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FastAssortmentCoverage'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationProblem'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /inbound-shipments/{shipmentId}:
     get:
       tags:
@@ -940,6 +1401,8 @@ paths:
         - `shipments_received`: `InboundShipmentReceived` events of the day (`receivedAt`).
         - `received_eaches` and `received_item_count`: the eaches and the distinct GTINs of EVERY `received` line of the day's receipts (ADR 0014). `received_by_item` lists at most 10 of them, most eaches first, ties by GTIN; `publications` is the number of receipts that listed the GTIN, `catalog_item_id` is present when a line of that day resolved it. A receipt published before ADR 0014 has no lines.
         - `advisory_to_receipt_samples`, `advisory_to_receipt_p50_seconds`, `advisory_to_receipt_p95_seconds`: for every received line that resolved its `catalogItemId`, the seconds from the LATEST placement advisory of the same seller and item at or before the receipt to the receipt (continuous percentiles); a line without such an advisory is not a sample. Nothing in the own facts links an advisory to a shipment, so this is the time since the seller's latest advice about the item, not a causal lead time. Both percentiles are `null` on a day without a sample.
+        - `placement_choices`, `optimized_split_choices`, `optimized_split_share`, `mean_forecast_coverage_bps` (ADR 0023): from the `InboundPlacementConfirmed` events of the day, how many placement confirmations, how many of the `OPTIMIZED_SPLIT` option, that share (four decimals; `null` without choices) and the mean `forecastCoverageBps` of the choices that carry one (two decimals; `null` without coverage). Empty while `PLACEMENT_OPTIONS_ENABLED` is off.
+        - `assessed_items`, `low_cover_items`, `low_cover_share` (ADR 0021): from the `SellerItemCoverChanged` events, the (seller, item) pairs whose LATEST state at the end of the day is assessed, how many of those are low on cover, and their share (four decimals; `null` when none is assessed). A pair last changed before the range still counts; a day with no cover event shows 0, 0 and `null` (or is absent when it has no other fact either). Empty while `COVER_ENABLED` is off.
 
         Not reported, because this context publishes no event for it: inbound capacity allocations granted or refused and the reasons of a refusal (the capacity gate answers `inbound-capacity-exceeded` and publishes nothing).
       parameters:
@@ -973,6 +1436,57 @@ paths:
                   advisory_to_receipt_samples: 2
                   advisory_to_receipt_p50_seconds: 9000
                   advisory_to_receipt_p95_seconds: 13860
+                  assessed_items: 8
+                  low_cover_items: 2
+                  low_cover_share: 0.25
+                  placement_choices: 4
+                  optimized_split_choices: 1
+                  optimized_split_share: 0.25
+                  mean_forecast_coverage_bps: 6666.67
+        '400':
+          $ref: '#/components/responses/InvalidReportRange'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /reports/forecast-accuracy:
+    servers:
+    - url: http://localhost:8092
+    get:
+      tags:
+      - Reports
+      operationId: getForecastAccuracyReport
+      summary: Forecast error and placement hit rate, per UTC week (GetForecastAccuracyReport)
+      x-pagination-exempt: report
+      description: |
+        ADR 0019, folded from this context's OWN events only. `from` and `to` are UTC dates, both inclusive, with the same range rules as `/reports/seller-inbound-performance`; a `forecast` row is a scored ISO week (Monday, UTC) whose Monday falls in the range, and a `placement` row is the UTC week of the advisories CREATED in the range.
+
+        - `forecast`: per week and region, from `DemandForecastScored`: `forecast_units` (the forecast made ONE week before, the lead of the method), `actual_units`, `wape` = sum of the absolute item errors over `actual_units` (`null` when `actual_units` is 0) and `items` compared.
+        - `placement`: per week, from `PlacementPlanSuggested` and `InboundShipmentReceived`: `placement_advisories_with_suggestions` (advisories created in the week that named at least one node), `placement_hits` (of them, those followed within 28 days by a receipt of the same seller with a received line of the same item at a node the advisory named) and `placement_hit_rate` (`null` when there is no advisory).
+      parameters:
+      - $ref: '#/components/parameters/ReportFrom'
+      - $ref: '#/components/parameters/ReportTo'
+      responses:
+        '200':
+          description: The report for the range; both lists are empty when no fact falls in it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ForecastAccuracyReport'
+              example:
+                from: '2026-12-01'
+                to: '2026-12-31'
+                method: seasonal-calendar-v1
+                forecast:
+                - week_start: '2026-12-14'
+                  region_id: reg-east
+                  forecast_units: 140
+                  actual_units: 152
+                  wape: 0.118
+                  items: 12
+                placement:
+                - week_start: '2026-12-14'
+                  placement_advisories_with_suggestions: 4
+                  placement_hits: 3
+                  placement_hit_rate: 0.75
         '400':
           $ref: '#/components/responses/InvalidReportRange'
         '500':
@@ -1040,7 +1554,7 @@ components:
       name: Idempotency-Key
       in: header
       required: true
-      description: Client-generated key, 1 to 128 printable ASCII characters (a UUID per logical submit). A retry with the same key and the same request replays the first response with `Idempotency-Replayed true` when it was a 2xx or a refusal that is final for the request (`invalid-cover-days`, `invalid-sscc`); the same key on a different method, path or body is `409 idempotency-key-reused`. A refusal that depends on state that can change (`validation-failed`, `case-pack-not-uniform`, `case-qty-mismatches-gtin`, `carton-overweight`, `carton-oversize`, `carton-contents-mismatch-plan`, `inbound-capacity-exceeded`, `network-split-destination`, `network-split-unavailable`, `not-found`, `seller-suspended`, `seller-exists`, `node-cannot-receive`, `sscc-not-unique`, `shipment-not-labelled`, `illegal-transition` and `concurrent-update`) and every 5xx is not stored, so the key is released, the retry executes again, and a different request under a released key is a new request, not `idempotency-key-reused`.
+      description: Client-generated key, 1 to 128 printable ASCII characters (a UUID per logical submit). A retry with the same key and the same request replays the first response with `Idempotency-Replayed true` when it was a 2xx or a refusal that is final for the request (`invalid-cover-days`, `invalid-sscc`); the same key on a different method, path or body is `409 idempotency-key-reused`. A refusal that depends on state that can change (`validation-failed`, `case-pack-not-uniform`, `case-qty-mismatches-gtin`, `carton-overweight`, `carton-oversize`, `carton-contents-mismatch-plan`, `inbound-capacity-exceeded`, `network-split-destination`, `network-split-unavailable`, `not-found`, `seller-suspended`, `seller-exists`, `node-cannot-receive`, `node-not-fast`, `sscc-not-unique`, `shipment-not-labelled`, `illegal-transition` and `concurrent-update`) and every 5xx is not stored, so the key is released, the retry executes again, and a different request under a released key is a new request, not `idempotency-key-reused`.
       schema:
         type: string
         minLength: 1
@@ -1115,7 +1629,7 @@ components:
             detail: an unexpected error occurred
             instance: /inbound-plans
     StateConflict:
-      description: 'The write conflicts with the state of a resource. Problem types: `seller-exists`, `seller-suspended` (`ErrSellerSuspended`), `node-cannot-receive` (`ErrNodeCannotReceive`), `sscc-not-unique`
+      description: 'The write conflicts with the state of a resource. Problem types: `seller-exists`, `seller-suspended` (`ErrSellerSuspended`), `node-cannot-receive` (`ErrNodeCannotReceive`), `node-not-fast` (`ErrNodeNotFast`, ADR 0020), `placement-option-stale` (`ErrPlacementOptionStale`, ADR 0023), `sscc-not-unique`
         (`ErrSsccNotUnique`), `shipment-not-labelled` (`ErrShipmentNotLabelled`), `illegal-transition` and `concurrent-update` (optimistic-concurrency conflict; re-read and retry), and `idempotency-key-reused` (the `Idempotency-Key` was already used with a different method, path or body; a client bug, do not retry).'
       content:
         application/problem+json:
@@ -1244,6 +1758,8 @@ components:
       - discrepanciesByKind
       - complianceViolations
       - complianceTier
+      - assessedItems
+      - lowCoverItems
       properties:
         sellerId:
           type: string
@@ -1312,6 +1828,22 @@ components:
           - WATCH
           - AT_RISK
           example: WATCH
+        assessedItems:
+          type: integer
+          minimum: 0
+          description: Items of the seller with demand that the days-of-supply job assessed (ADR 0021). The current state; the `window` does not apply. 0 while `COVER_ENABLED` is off.
+          example: 8
+        lowCoverItems:
+          type: integer
+          minimum: 0
+          description: Of those, the items low on cover.
+          example: 2
+        lowCoverShare:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: '`lowCoverItems / assessedItems`, four decimals. Omitted when `assessedItems` is 0.'
+          example: 0.25
     PlanLine:
       type: object
       description: One line of an inbound plan, in eaches.
@@ -1438,6 +1970,76 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/CapacityAllocation'
+        outlook:
+          $ref: '#/components/schemas/CapacityOutlook'
+    CapacityOutlook:
+      type: object
+      description: The current month and the next two (ADR 0021). Present only with `outlook=true`.
+      required:
+      - months
+      properties:
+        months:
+          type: array
+          minItems: 3
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/CapacityOutlookMonth'
+    CapacityOutlookMonth:
+      type: object
+      required:
+      - month
+      - kind
+      - nodes
+      properties:
+        month:
+          type: string
+          pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+          example: '2026-12'
+        kind:
+          type: string
+          enum:
+          - CURRENT
+          - ESTIMATE
+        nodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/CapacityOutlookNode'
+    CapacityOutlookNode:
+      type: object
+      required:
+      - nodeId
+      - reservedDm3
+      - basis
+      properties:
+        nodeId:
+          type: string
+          example: node-0f3a91
+        limitDm3:
+          type: integer
+          format: int64
+          description: The node's declared monthly volume x the seller's current tier factor. Omitted when the node declares none.
+          example: 1000
+        reservedDm3:
+          type: integer
+          format: int64
+          minimum: 0
+          description: The seller's reservation at the node in that month; 0 for an `ESTIMATE` month.
+          example: 300
+        expectedDm3:
+          type: integer
+          format: int64
+          description: Rounded mean of the seller's reservations at the node over the three months before the current one that have a row. Omitted without history.
+          example: 150
+        headroomDm3:
+          type: integer
+          format: int64
+          description: '`limitDm3 - expectedDm3`; negative when the history exceeds the limit. Omitted when either is unknown.'
+          example: 850
+        basis:
+          type: string
+          enum:
+          - DECLARED_FLAT
+          description: How the figure is estimated. Today only the declared monthly volume carried flat.
     ComputePlacementPlanRequest:
       type: object
       required:
@@ -1454,6 +2056,385 @@ components:
           maximum: 90
           default: 14
           description: Days of forward demand the suggestions should cover.
+        basis:
+          type: string
+          enum:
+          - demand-heat-v1
+          - demand-forecast-v1
+          description: The formula (ADR 0019). Omitted = the service default (`PLACEMENT_BASIS_DEFAULT`, else `demand-heat-v1`).
+    ComputeFastAssortmentPlanRequest:
+      type: object
+      required:
+      - nodeId
+      properties:
+        nodeId:
+          type: string
+        coverDays:
+          type: integer
+          minimum: 1
+          maximum: 28
+          default: 7
+          description: Days of forward demand each advised item should cover.
+        basis:
+          type: string
+          enum:
+          - demand-heat-v1
+          - demand-forecast-v1
+          description: The demand the plan reads (ADR 0019). Omitted = the service default (`PLACEMENT_BASIS_DEFAULT`, else `demand-heat-v1`). A forecast basis without a forecast row falls back to `demand-heat-v1` and the plan records it.
+    FastAssortmentItem:
+      type: object
+      required:
+      - rank
+      - catalogItemId
+      - coverUnits
+      - footprintDm3
+      - completedOrders
+      - score
+      properties:
+        rank:
+          type: integer
+          minimum: 1
+          description: The pick order.
+        catalogItemId:
+          type: string
+        coverUnits:
+          type: integer
+          minimum: 1
+          description: ceil(units x coverDays / windowDays).
+        footprintDm3:
+          type: integer
+          minimum: 1
+          description: coverUnits x the seller-declared unit volume.
+        completedOrders:
+          type: integer
+          minimum: 0
+          description: The orders this pick completed.
+        score:
+          type: integer
+          minimum: 1
+          description: coverUnits + 3 x completedOrders at the time of the pick.
+    FastAssortmentPlan:
+      type: object
+      required:
+      - planId
+      - nodeId
+      - regionId
+      - method
+      - basis
+      - volumeDm3
+      - coverDays
+      - items
+      - unknownVolumeItems
+      - spreadOrders
+      - state
+      - createdAt
+      properties:
+        planId:
+          type: string
+        nodeId:
+          type: string
+        regionId:
+          type: string
+          description: The node's region when the plan was computed.
+        method:
+          type: string
+          description: fast-assortment-v1.
+        basis:
+          type: string
+          enum:
+          - demand-heat-v1
+          - demand-forecast-v1
+          description: The demand the plan REALLY used.
+        volumeDm3:
+          type: integer
+          description: The fast assortment volume of the node at compute time.
+        coverDays:
+          type: integer
+        items:
+          type: array
+          description: The advised items in pick order; empty is a legal plan.
+          items:
+            $ref: '#/components/schemas/FastAssortmentItem'
+        unknownVolumeItems:
+          type: integer
+          minimum: 0
+          description: Region items left out because no unit volume is known.
+        spreadOrders:
+          type: integer
+          minimum: 0
+          description: Orders skipped because they were released outside the node's region.
+        state:
+          type: string
+          enum:
+          - SUGGESTED
+          - SUPERSEDED
+        createdAt:
+          type: string
+          format: date-time
+        supersededAt:
+          type: string
+          format: date-time
+    FastAssortmentPlanPage:
+      type: object
+      required:
+      - items
+      - nextCursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/FastAssortmentPlan'
+        nextCursor:
+          type: string
+          description: Empty on the last page; else the `createdAt|planId` pair of the last item.
+    FastAssortmentCoverage:
+      type: object
+      required:
+      - planId
+      - nodeId
+      - from
+      - to
+      - advisedUnitsAtNode
+      - advisedUnitsInRegion
+      - ordersWholeInPlan
+      - ordersWholeInPlanAtNode
+      properties:
+        planId:
+          type: string
+        nodeId:
+          type: string
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        advisedUnitsAtNode:
+          type: integer
+          minimum: 0
+        advisedUnitsInRegion:
+          type: integer
+          minimum: 0
+        hitRate:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: advisedUnitsAtNode / advisedUnitsInRegion; omitted when the region released none of the advised items.
+        ordersWholeInPlan:
+          type: integer
+          minimum: 0
+        ordersWholeInPlanAtNode:
+          type: integer
+          minimum: 0
+        completedOrderShare:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: ordersWholeInPlanAtNode / ordersWholeInPlan; omitted when no order could be filled from the plan.
+    CreateDemandCalendarEntryRequest:
+      type: object
+      required:
+      - kind
+      - startDate
+      - endDate
+      - liftBps
+      properties:
+        kind:
+          type: string
+          enum:
+          - HOLIDAY
+          - DEAL_EVENT
+          - OTHER
+        regionId:
+          type: string
+          description: The region the entry applies to; omitted = every region.
+        startDate:
+          type: string
+          format: date
+          description: First UTC date, inclusive.
+        endDate:
+          type: string
+          format: date
+          description: Last UTC date, inclusive; at most 31 days from `startDate`.
+        liftBps:
+          type: integer
+          minimum: 1
+          maximum: 100000
+          description: Lift in basis points; 10000 = no effect, 30000 = three times.
+    DemandCalendarEntry:
+      type: object
+      required:
+      - entryId
+      - kind
+      - startDate
+      - endDate
+      - liftBps
+      - state
+      - revision
+      - createdAt
+      properties:
+        entryId:
+          type: string
+        kind:
+          type: string
+          enum:
+          - HOLIDAY
+          - DEAL_EVENT
+          - OTHER
+        regionId:
+          type: string
+          description: Omitted when the entry applies to every region.
+        startDate:
+          type: string
+          format: date
+        endDate:
+          type: string
+          format: date
+        liftBps:
+          type: integer
+          minimum: 1
+          maximum: 100000
+        state:
+          type: string
+          enum:
+          - ACTIVE
+          - RETIRED
+        revision:
+          type: integer
+          minimum: 1
+        createdAt:
+          type: string
+          format: date-time
+        retiredAt:
+          type: string
+          format: date-time
+    DemandCalendarEntryList:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DemandCalendarEntry'
+    DemandForecastRow:
+      type: object
+      required:
+      - method
+      - catalogItemId
+      - regionId
+      - weekStart
+      - forecastUnits
+      - calendarRevision
+      - computedAt
+      properties:
+        method:
+          type: string
+          example: seasonal-calendar-v1
+        catalogItemId:
+          type: string
+        regionId:
+          type: string
+        weekStart:
+          type: string
+          format: date
+          description: The Monday (UTC) of the ISO week.
+        forecastUnits:
+          type: integer
+          minimum: 0
+        calendarRevision:
+          type: integer
+          minimum: 0
+          description: The sum of the revisions of every calendar entry when the row was computed.
+        computedAt:
+          type: string
+          format: date-time
+    DemandForecastList:
+      type: object
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/DemandForecastRow'
+    ForecastAccuracyReport:
+      type: object
+      required:
+      - from
+      - to
+      - method
+      - forecast
+      - placement
+      properties:
+        from:
+          type: string
+          format: date
+        to:
+          type: string
+          format: date
+        method:
+          type: string
+          example: seasonal-calendar-v1
+        forecast:
+          type: array
+          description: One row per week and region with a score, ordered by week then region.
+          items:
+            $ref: '#/components/schemas/ForecastAccuracyRow'
+        placement:
+          type: array
+          description: One row per week with a placement advisory, ordered by week.
+          items:
+            $ref: '#/components/schemas/PlacementHitRow'
+    ForecastAccuracyRow:
+      type: object
+      required:
+      - week_start
+      - region_id
+      - forecast_units
+      - actual_units
+      - wape
+      - items
+      properties:
+        week_start:
+          type: string
+          format: date
+        region_id:
+          type: string
+        forecast_units:
+          type: integer
+          minimum: 0
+        actual_units:
+          type: integer
+          minimum: 0
+        wape:
+          type: number
+          nullable: true
+          description: Sum of the absolute item errors over actual_units; null when actual_units is 0.
+        items:
+          type: integer
+          minimum: 0
+    PlacementHitRow:
+      type: object
+      required:
+      - week_start
+      - placement_advisories_with_suggestions
+      - placement_hits
+      - placement_hit_rate
+      properties:
+        week_start:
+          type: string
+          format: date
+        placement_advisories_with_suggestions:
+          type: integer
+          minimum: 0
+        placement_hits:
+          type: integer
+          minimum: 0
+        placement_hit_rate:
+          type: number
+          nullable: true
+          description: placement_hits over placement_advisories_with_suggestions; null when there is none.
     PlacementSuggestion:
       type: object
       required:
@@ -1830,6 +2811,21 @@ components:
           type: string
           format: date-time
           example: '2026-10-24T13:00:00Z'
+        arrivalOverdueAt:
+          type: string
+          format: date-time
+          description: When the arrival of the SHIPPED shipment was flagged overdue (ADR 0025); absent when it never was. The shipment stays SHIPPED, a later receipt is still accepted, and the value is kept after that receipt (history), so a CLOSED shipment can carry it.
+          example: '2026-10-29T13:15:00Z'
+        lastReceiptAt:
+          type: string
+          format: date-time
+          description: When receiving of the shipment last made progress, i.e. a vendor receipt answered a manifest carton for the first time (ADR 0026; a carton the manifest does not list is no progress); its first receipt sets it whatever it answers. Absent before the first receipt, on a shipment closed before this instant was recorded, and briefly on a RECEIVING shipment an older release wrote until the overdue sweep starts its clock.
+          example: '2026-10-26T09:00:00Z'
+        receiptStalledAt:
+          type: string
+          format: date-time
+          description: When the overdue sweep flagged the receipt of the RECEIVING shipment stalled - no receiving progress for SHIPMENT_RECEIPT_STALL_GRACE (ADR 0026); absent when it is not stalled. The next receipt that answers a manifest carton for the first time clears it (a carton the manifest does not list does not), closing clears it, and nothing is closed automatically.
+          example: '2026-10-28T09:15:00Z'
     Label:
       type: object
       description: The data a printer needs for one carton label.
@@ -1956,6 +2952,13 @@ components:
       - advisory_to_receipt_samples
       - advisory_to_receipt_p50_seconds
       - advisory_to_receipt_p95_seconds
+      - assessed_items
+      - low_cover_items
+      - low_cover_share
+      - placement_choices
+      - optimized_split_choices
+      - optimized_split_share
+      - mean_forecast_coverage_bps
       properties:
         day:
           type: string
@@ -1995,6 +2998,153 @@ components:
           type: number
           nullable: true
           description: 95th-percentile seconds from that advisory to the receipt; null without a sample.
+        assessed_items:
+          type: integer
+          minimum: 0
+          description: (seller, item) pairs whose latest cover state at the end of the day is assessed (ADR 0021).
+        low_cover_items:
+          type: integer
+          minimum: 0
+          description: Of those, the pairs low on cover.
+        low_cover_share:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 1
+          description: '`low_cover_items / assessed_items`, four decimals; null when `assessed_items` is 0.'
+        placement_choices:
+          type: integer
+          minimum: 0
+          description: Placement confirmations of the day (ADR 0023), from `InboundPlacementConfirmed`.
+        optimized_split_choices:
+          type: integer
+          minimum: 0
+          description: Of those, the choices of the `OPTIMIZED_SPLIT` option.
+        optimized_split_share:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 1
+          description: '`optimized_split_choices / placement_choices`, four decimals; null without choices.'
+        mean_forecast_coverage_bps:
+          type: number
+          nullable: true
+          minimum: 0
+          maximum: 10000
+          description: Mean `forecastCoverageBps` of the day's choices that carry one, two decimals; null without coverage.
+    OfferedPlacementOption:
+      type: object
+      required:
+      - optionId
+      - kind
+      - placementOption
+      - destinationNodeId
+      - recipientNodeIds
+      - effortBand
+      - coveredRegions
+      - capacityEnforced
+      - current
+      properties:
+        optionId:
+          type: string
+          description: '`CURRENT`, `BEST_SINGLE:<nodeId>` or `OPTIMIZED_SPLIT:<crossDockNodeId>`; deterministic.'
+        kind:
+          type: string
+          enum:
+          - CURRENT
+          - BEST_SINGLE
+          - OPTIMIZED_SPLIT
+        placementOption:
+          type: string
+          enum:
+          - SELLER_SPLIT
+          - NETWORK_SPLIT
+        destinationNodeId:
+          type: string
+        recipientNodeIds:
+          type: array
+          description: The nodes that receive the plan's stock, sorted.
+          items:
+            type: string
+        effortBand:
+          type: string
+          enum:
+          - LOW
+          - MEDIUM
+          - HIGH
+          description: How many buildings handle the shipment; `HIGH` is reserved.
+        forecastCoverageBps:
+          type: integer
+          minimum: 0
+          maximum: 10000
+          description: Share of the placement advice the allocation meets, basis points rounded down; omitted when no item has advice.
+        coveredRegions:
+          type: array
+          items:
+            type: string
+        capacityEnforced:
+          type: boolean
+        current:
+          type: boolean
+    OfferedPlacementOptions:
+      type: object
+      required:
+      - planId
+      - basis
+      - options
+      properties:
+        planId:
+          type: string
+        basis:
+          type: string
+          enum:
+          - demand-heat-v1
+          - demand-forecast-v1
+        options:
+          type: array
+          minItems: 1
+          maxItems: 3
+          items:
+            $ref: '#/components/schemas/OfferedPlacementOption'
+    PlacementChoiceRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - optionId
+      properties:
+        optionId:
+          type: string
+    PlacementChoice:
+      type: object
+      required:
+      - planId
+      - optionId
+      - kind
+      - effortBand
+      - rehomed
+      - plan
+      properties:
+        planId:
+          type: string
+        optionId:
+          type: string
+        kind:
+          type: string
+          enum:
+          - CURRENT
+          - BEST_SINGLE
+          - OPTIMIZED_SPLIT
+        effortBand:
+          type: string
+          enum:
+          - LOW
+          - MEDIUM
+          - HIGH
+        rehomed:
+          type: boolean
+          description: False when the chosen option was the plan's current one.
+        plan:
+          $ref: '#/components/schemas/InboundPlan'
     ReceivedItem:
       type: object
       required:

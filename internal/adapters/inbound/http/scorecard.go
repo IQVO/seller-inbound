@@ -25,6 +25,9 @@ type scorecardResponse struct {
 	DiscrepanciesByKind        map[string]int `json:"discrepanciesByKind"`
 	ComplianceViolations       int            `json:"complianceViolations"`
 	ComplianceTier             string         `json:"complianceTier"`
+	AssessedItems              int            `json:"assessedItems"`
+	LowCoverItems              int            `json:"lowCoverItems"`
+	LowCoverShare              *float64       `json:"lowCoverShare,omitempty"`
 }
 
 func scorecardOut(v views.SellerScorecard) scorecardResponse {

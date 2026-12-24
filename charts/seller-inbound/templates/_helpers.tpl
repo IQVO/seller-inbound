@@ -97,6 +97,9 @@ RECEIPT_CONSUMER_GROUP: {{ .Values.config.receiptConsumerGroup | quote }}
 SOURCING_CONSUMER_GROUP: {{ .Values.config.sourcingConsumerGroup | quote }}
 SSCC_COMPANY_PREFIX: {{ .Values.config.ssccCompanyPrefix | quote }}
 OUTBOX_MAX_ATTEMPTS: {{ .Values.config.outboxMaxAttempts | quote }}
+SHIPMENT_ARRIVAL_GRACE: {{ .Values.config.shipmentArrivalGrace | quote }}
+SHIPMENT_OVERDUE_SWEEP_INTERVAL: {{ .Values.config.shipmentOverdueSweepInterval | quote }}
+SHIPMENT_RECEIPT_STALL_GRACE: {{ .Values.config.shipmentReceiptStallGrace | quote }}
 {{- with .Values.config.outboxRelayInterval }}
 OUTBOX_RELAY_INTERVAL: {{ . | quote }}
 {{- end }}
@@ -105,6 +108,27 @@ SHUTDOWN_DRAIN_DELAY: {{ . | quote }}
 {{- end }}
 {{- with .Values.config.ssccExtensionDigit }}
 SSCC_EXTENSION_DIGIT: {{ . | quote }}
+{{- end }}
+{{- with .Values.config.forecastEnabled }}
+FORECAST_ENABLED: {{ . | quote }}
+{{- end }}
+{{- with .Values.config.placementBasisDefault }}
+PLACEMENT_BASIS_DEFAULT: {{ . | quote }}
+{{- end }}
+{{- with .Values.config.fastAssortmentEnabled }}
+FAST_ASSORTMENT_ENABLED: {{ . | quote }}
+{{- end }}
+{{- with .Values.config.fastAssortmentNodeVolumes }}
+FAST_ASSORTMENT_NODE_VOLUMES: {{ . | quote }}
+{{- end }}
+{{- with .Values.config.placementOptionsEnabled }}
+PLACEMENT_OPTIONS_ENABLED: {{ . | quote }}
+{{- end }}
+{{- with .Values.config.coverEnabled }}
+COVER_ENABLED: {{ . | quote }}
+{{- end }}
+{{- with .Values.config.lowCoverDays }}
+LOW_COVER_DAYS: {{ . | quote }}
 {{- end }}
 {{- end -}}
 

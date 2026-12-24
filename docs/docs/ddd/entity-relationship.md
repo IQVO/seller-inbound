@@ -60,6 +60,9 @@ erDiagram
         TIMESTAMPTZ labelled_at "nullable"
         TIMESTAMPTZ shipped_at "nullable"
         TIMESTAMPTZ received_at "nullable"
+        TIMESTAMPTZ arrival_overdue_at "nullable, ADR 0025 (migration 0011)"
+        TIMESTAMPTZ last_receipt_at "nullable, set once RECEIVING (a row the image before migration 0012 wrote is timed by the overdue sweep), ADR 0026 (migrations 0012, 0013)"
+        TIMESTAMPTZ receipt_stalled_at "nullable, ADR 0026 (migration 0012)"
         BIGINT version
     }
     sscc_registry {

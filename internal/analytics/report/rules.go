@@ -31,7 +31,7 @@ func (e Event) Validate() error {
 		required{"id", e.EventID != ""},
 		required{"time", !e.At.IsZero()},
 		required{"the aggregate id", e.SubjectID != ""},
-		required{"sellerId", e.SellerID != ""},
+		required{"sellerId", e.SellerID != "" || e.Kind == KindDemandForecastScored},
 		required{"the business instant", !e.OccurredAt.IsZero()},
 	)
 	if missing == "" {
@@ -53,6 +53,12 @@ func (e Event) kindMissing() string {
 		return firstMissing(required{"catalogItemId", e.CatalogItemID != ""})
 	case KindInboundShipmentReceived:
 		return e.linesMissing()
+	case KindDemandForecastScored:
+		return e.scoreMissing()
+	case KindSellerItemCoverChanged:
+		return e.coverMissing()
+	case KindInboundPlacementConfirmed:
+		return e.choiceMissing()
 	default:
 		return "a known kind"
 	}
@@ -83,4 +89,16 @@ func firstMissing(fields ...required) string {
 		}
 	}
 	return ""
+}
+
+// coverMissing checks the payload of a SellerItemCoverChanged: the item, a known
+// forward basis, a positive threshold and non-negative cover.
+func (e Event) coverMissing() string {
+	return firstMissing(
+		required{"catalogItemId", e.CatalogItemID != ""},
+		required{"forwardBasis FORECAST or TRAILING_ONLY", e.ForwardBasis == "FORECAST" || e.ForwardBasis == "TRAILING_ONLY"},
+		required{"thresholdDays >= 1", e.ThresholdDays >= 1},
+		required{"coverBackDays >= 0", e.CoverBackDays >= 0},
+		required{"coverForwardDays >= 0", e.CoverFwdDays >= 0},
+	)
 }

@@ -1,0 +1,70 @@
+---
+id: list-fast-assortment-plans
+title: "Page the fast assortment plans, newest first"
+description: "Keyset pagination: `limit` (1..100, default 50) and `cursor` = the `createdAt|planId` pair of the last item; the body carries {items, nextCursor}. Without `nodeId` every node is listed. The route answers an empty list while the advisory is off. A `sellerId` filter is out of scope (ADR 0020)."
+sidebar_label: "Page the fast assortment plans, newest first"
+hide_title: true
+hide_table_of_contents: true
+api: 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
+sidebar_class_name: "get api-method"
+info_path: docs/api-reference/rest/seller-inbound-api
+custom_edit_url: null
+hide_send_button: true
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+import Translate from "@docusaurus/Translate";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"Page the fast assortment plans, newest first"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"get"}
+  path={"/fast-assortment-plans"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+Keyset pagination: `limit` (1..100, default 50) and `cursor` = the `createdAt|planId` pair of the last item; the body carries \{items, nextCursor\}. Without `nodeId` every node is listed. The route answers an empty list while the advisory is off. A `sellerId` filter is out of scope (ADR 0020).
+
+<Heading
+  id={"request"}
+  as={"h2"}
+  className={"openapi-tabs__heading"}
+>
+  <Translate id="theme.openapi.request.title">Request</Translate>
+</Heading>
+
+<ParamsDetails
+  {...require("./list-fast-assortment-plans.ParamsDetails.json")}
+>
+  
+</ParamsDetails>
+
+<RequestSchema
+  {...require("./list-fast-assortment-plans.RequestSchema.json")}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  {...require("./list-fast-assortment-plans.StatusCodes.json")}
+>
+  
+</StatusCodes>
+
+
+      

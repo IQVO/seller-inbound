@@ -181,6 +181,7 @@ func assertSeededReads(t *testing.T, session *sdk.ClientSession, w seeded) {
 	sc := func(res *sdk.CallToolResult) map[string]any {
 		t.Helper()
 		m, ok := res.StructuredContent.(map[string]any)
+		m = plainJSON(m) // numbers as float64 (go-sdk 1.9)
 		if !ok {
 			t.Fatalf("structured content = %#v, want an object", res.StructuredContent)
 		}

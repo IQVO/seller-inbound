@@ -61,10 +61,17 @@ type Node struct {
 	// Operator is who runs the building (NETWORK or VENDOR), and RegionID the
 	// node-topology region the building sits in: both declared once at
 	// registration and kept for the placement advisory (ADR 0012).
-	Operator        string
-	RegionID        string
+	Operator string
+	RegionID string
+	// Subtype is the node-topology subtype declared at registration (ADR 0024):
+	// kept as the producer sent it, "" when none. Only RESERVE is acted on; an
+	// unknown value is carried and ignored.
+	Subtype         string
 	Limits          *InboundLimits
 	ProfileRevision int
+	// FastAssortmentVolumeDm3 is the volume (dm3) the node declared for its
+	// curated fast assortment (ADR 0020); 0 = none, the node is not a fast node.
+	FastAssortmentVolumeDm3 int
 }
 
 // CanReceive returns ErrNodeCannotReceive unless the node is ACTIVE and its type
@@ -85,6 +92,13 @@ func (n Node) CanReceive() error {
 // The registration is the only carrier of the region and the operator; a
 // re-registration of a known node refreshes them.
 func (n Node) Registered(id, nodeType, operator, regionID string) (Node, error) {
+	return n.RegisteredAs(id, nodeType, "", operator, regionID)
+}
+
+// RegisteredAs is Registered for a registration that carries the node-topology
+// subtype (ADR 0024). The subtype is fixed at registration, so an empty one on
+// a re-registration keeps the subtype already held.
+func (n Node) RegisteredAs(id, nodeType, subtype, operator, regionID string) (Node, error) {
 	if !shared.ValidID(id) {
 		return Node{}, shared.Invalid("nodeId must be a valid id")
 	}
@@ -96,6 +110,9 @@ func (n Node) Registered(id, nodeType, operator, regionID string) (Node, error) 
 	}
 	out := n
 	out.ID, out.Type = id, nodeType
+	if subtype != "" {
+		out.Subtype = subtype
+	}
 	if operator != "" {
 		out.Operator = operator
 	}
@@ -129,10 +146,16 @@ func (n Node) moveTo(id string, to NodeStatus) Node {
 // ProfileDeclared folds NodeOperationalProfileDeclared: only a revision newer
 // than the one held replaces the limits (nil limits = none declared).
 func (n Node) ProfileDeclared(id string, revision int, limits *InboundLimits) Node {
+	return n.ProfileDeclaredFast(id, revision, limits, 0)
+}
+
+// ProfileDeclaredFast is ProfileDeclared for a profile that may also declare
+// the node's fast assortment volume (ADR 0020); 0 = the profile declares none.
+func (n Node) ProfileDeclaredFast(id string, revision int, limits *InboundLimits, fastVolumeDm3 int) Node {
 	out := n
 	out.ID = id
 	if revision > out.ProfileRevision {
-		out.ProfileRevision, out.Limits = revision, limits
+		out.ProfileRevision, out.Limits, out.FastAssortmentVolumeDm3 = revision, limits, fastVolumeDm3
 	}
 	return out
 }

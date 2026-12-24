@@ -105,7 +105,7 @@ func run(ctx context.Context) error {
 	}
 	ad.deps.Metrics = shipmentMetrics
 
-	svc := buildService(ad, logger)
+	svc := buildService(ad, rt, logger)
 	readiness := newReadiness(ad.pool.Ping, rt.brokers)
 	httpServer := &http.Server{
 		Addr: getenv("HTTP_ADDR", ":8080"),

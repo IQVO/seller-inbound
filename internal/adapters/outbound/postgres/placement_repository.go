@@ -34,9 +34,9 @@ func (r *DemandHeatRepo) RecordDemand(ctx context.Context, release network.Deman
 	}
 	for _, l := range release.LinesOf() {
 		if _, err := q.Exec(ctx, `
-			INSERT INTO demand_heat_lines (assignment_id, group_no, line_no, node_id, catalog_item_id, quantity, released_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-			l.AssignmentID, l.GroupNo, l.LineNo, l.NodeID, l.CatalogItemID, l.Quantity, l.ReleasedAt); err != nil {
+			INSERT INTO demand_heat_lines (assignment_id, group_no, line_no, node_id, catalog_item_id, quantity, released_at, order_id, owner_ref)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+			l.AssignmentID, l.GroupNo, l.LineNo, l.NodeID, l.CatalogItemID, l.Quantity, l.ReleasedAt, l.OrderID, l.OwnerRef); err != nil {
 			return err
 		}
 	}
@@ -86,23 +86,23 @@ func NewListingRepo(pool *pgxpool.Pool) *ListingRepo { return &ListingRepo{pool:
 
 var _ ports.ListingView = (*ListingRepo)(nil)
 
-// SaveAvailability upserts the (item, node) row.
+// SaveAvailability upserts the (item, node, owner) row.
 func (r *ListingRepo) SaveAvailability(ctx context.Context, row network.NodeAvailability) error {
 	_, err := queryFor(ctx, r.pool).Exec(ctx, `
-		INSERT INTO listing_availability (catalog_item_id, node_id, listing_id, available_qty, as_of)
-		VALUES ($1, $2, $3, $4, $5)
-		ON CONFLICT (catalog_item_id, node_id) DO UPDATE SET
+		INSERT INTO listing_availability (catalog_item_id, node_id, owner_ref, listing_id, available_qty, as_of)
+		VALUES ($1, $2, $3, $4, $5, $6)
+		ON CONFLICT (catalog_item_id, node_id, owner_ref) DO UPDATE SET
 			listing_id = EXCLUDED.listing_id, available_qty = EXCLUDED.available_qty, as_of = EXCLUDED.as_of`,
-		row.CatalogItemID, row.NodeID, row.ListingID, row.AvailableQty, row.AsOf)
+		row.CatalogItemID, row.NodeID, row.OwnerRef, row.ListingID, row.AvailableQty, row.AsOf)
 	return err
 }
 
-// Availability returns every node's declared availability of the item,
-// ordered by node id.
+// Availability returns every declared availability row of the item (one per
+// node and owner), ordered by node id then owner.
 func (r *ListingRepo) Availability(ctx context.Context, catalogItemID string) ([]network.NodeAvailability, error) {
 	rows, err := queryFor(ctx, r.pool).Query(ctx, `
-		SELECT listing_id, catalog_item_id, node_id, available_qty, as_of
-		FROM listing_availability WHERE catalog_item_id = $1 ORDER BY node_id`, catalogItemID)
+		SELECT listing_id, catalog_item_id, node_id, available_qty, as_of, owner_ref
+		FROM listing_availability WHERE catalog_item_id = $1 ORDER BY node_id, owner_ref`, catalogItemID)
 	if err != nil {
 		return nil, err
 	}
@@ -110,9 +110,10 @@ func (r *ListingRepo) Availability(ctx context.Context, catalogItemID string) ([
 	var out []network.NodeAvailability
 	for rows.Next() {
 		var a network.NodeAvailability
-		if err := rows.Scan(&a.ListingID, &a.CatalogItemID, &a.NodeID, &a.AvailableQty, &a.AsOf); err != nil {
+		if err := rows.Scan(&a.ListingID, &a.CatalogItemID, &a.NodeID, &a.AvailableQty, &a.AsOf, &a.OwnerRef); err != nil {
 			return nil, err
 		}
+		a.AsOf = a.AsOf.UTC()
 		out = append(out, a)
 	}
 	return out, rows.Err()

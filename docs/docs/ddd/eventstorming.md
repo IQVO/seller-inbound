@@ -89,7 +89,10 @@ flowchart TB
     E2["InboundShipmentReceived"]:::event
     E3["InboundDiscrepancyRecorded"]:::event
     E4["SellerComplianceViolationRecorded"]:::event
-    H1["Hotspot: shipment never<br/>received?"]:::hotspot
+    T1["Timer: arrival overdue sweep<br/>(SHIPMENT_OVERDUE_SWEEP_INTERVAL)"]:::policy
+    C2["MarkArrivalOverdue<br/>(SHIPPED past SHIPMENT_ARRIVAL_GRACE)"]:::command
+    C3["MarkReceiptStalled<br/>(RECEIVING, no progress for<br/>SHIPMENT_RECEIPT_STALL_GRACE)"]:::command
+    E5["InboundShipmentArrivalOverdue<br/>(phase IN_TRANSIT or RECEIVING)"]:::event
     H2["Hotspot: violations feed only an<br/>informational scorecard"]:::hotspot
     X1["offer-availability<br/>creates owner-scoped listings<br/>from the received items (ADR 0014)"]:::external
     V --> E1 --> P1 --> C1 --> G1
@@ -98,7 +101,9 @@ flowchart TB
     E2 --> X1
     G1 --> E3
     G1 --> E4
-    G1 --- H1
+    T1 --> C2 --> G1
+    T1 --> C3 --> G1
+    G1 --> E5
     E4 --- H2
     classDef command fill:#a5d8ff,stroke:#1971c2,color:#000
     classDef aggregate fill:#ffec99,stroke:#e67700,color:#000
@@ -114,8 +119,17 @@ Source: `internal/application/usecases/consumers.go` (`ApplyInboundReceipt`), `i
 
 | Hotspot | Where it comes from |
 | --- | --- |
-| A shipped shipment that is never received | No timeout exists: a `SHIPPED` shipment stays so until a receipt arrives (see [Troubleshooting](/docs/operations/troubleshooting)) |
 | Violations are recorded and nothing acts on them | The scorecard is informational ([ADR 0005](/docs/adr/0005-seller-compliance-scorecard)); no consumer of the analytics topic exists in the organisation |
+
+Closed: a shipped shipment that is never received ([ADR 0025](/docs/adr/0025-an-overdue-in-transit-shipment-is-flagged)). The
+arrival overdue sweep flags a `SHIPPED` shipment with no receipt past `shippedAt` + `SHIPMENT_ARRIVAL_GRACE` once and
+publishes `InboundShipmentArrivalOverdue` (board 3); the shipment stays `SHIPPED` and a late receipt still closes it.
+
+Closed: a partly received shipment whose receiving stops ([ADR 0026](/docs/adr/0026-a-stalled-partial-receipt-is-flagged)).
+The same sweep flags a `RECEIVING` shipment with no receiving progress past `lastReceiptAt` + `SHIPMENT_RECEIPT_STALL_GRACE`
+once per stall and publishes `InboundShipmentArrivalOverdue` in phase `RECEIVING` with what is still outstanding (board 3);
+the shipment stays `RECEIVING`, the next receipt that makes progress or closes it clears the stall, and nothing is closed
+automatically.
 
 Closed: who creates owner-scoped listings from received stock (network gap G51). `InboundShipmentReceived` carries
 `received` per item ([ADR 0014](/docs/adr/0014-received-stock-is-published-per-item), `apis/asyncapi.yaml`) and

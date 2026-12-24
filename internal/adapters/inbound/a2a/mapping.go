@@ -77,6 +77,9 @@ type scorecardDTO struct {
 	DiscrepanciesByKind        map[string]int `json:"discrepanciesByKind"`
 	ComplianceViolations       int            `json:"complianceViolations"`
 	ComplianceTier             string         `json:"complianceTier"`
+	AssessedItems              int            `json:"assessedItems"`
+	LowCoverItems              int            `json:"lowCoverItems"`
+	LowCoverShare              *float64       `json:"lowCoverShare,omitempty"`
 }
 
 type planLineDTO struct {
@@ -155,6 +158,11 @@ type shipmentDTO struct {
 	LabelledAt *time.Time  `json:"labelledAt,omitempty"`
 	ShippedAt  *time.Time  `json:"shippedAt,omitempty"`
 	ReceivedAt *time.Time  `json:"receivedAt,omitempty"`
+	// ArrivalOverdueAt: when the arrival was flagged overdue (ADR 0025), kept after a later receipt.
+	ArrivalOverdueAt *time.Time `json:"arrivalOverdueAt,omitempty"`
+	// LastReceiptAt: when receiving last made progress; ReceiptStalledAt: when the current stall was flagged (ADR 0026).
+	LastReceiptAt    *time.Time `json:"lastReceiptAt,omitempty"`
+	ReceiptStalledAt *time.Time `json:"receiptStalledAt,omitempty"`
 }
 
 // instant formats an optional instant; the zero time is nil (omitted), like
@@ -177,6 +185,7 @@ func toScorecardDTO(v views.SellerScorecard) scorecardDTO {
 		ShipmentsReceived: v.ShipmentsReceived, CartonsReported: v.CartonsReported, CartonsReceived: v.CartonsReceived,
 		ReceiptAccuracyRate: v.ReceiptAccuracyRate, DiscrepancyRatePerShipment: v.DiscrepancyRatePerShipment,
 		DiscrepanciesByKind: kind, ComplianceViolations: v.ComplianceViolations, ComplianceTier: v.ComplianceTier,
+		AssessedItems: v.AssessedItems, LowCoverItems: v.LowCoverItems, LowCoverShare: v.LowCoverShare,
 	}
 }
 
@@ -221,6 +230,7 @@ func toShipmentDTO(v views.Shipment) shipmentDTO {
 	return shipmentDTO{
 		ShipmentID: v.ShipmentID, PlanID: v.PlanID, SellerID: v.SellerID, NodeID: v.NodeID, State: v.State, Cartons: cartons,
 		CreatedAt: v.CreatedAt.UTC(), LabelledAt: instant(v.LabelledAt), ShippedAt: instant(v.ShippedAt), ReceivedAt: instant(v.ReceivedAt),
+		ArrivalOverdueAt: instant(v.ArrivalOverdueAt), LastReceiptAt: instant(v.LastReceiptAt), ReceiptStalledAt: instant(v.ReceiptStalledAt),
 	}
 }
 

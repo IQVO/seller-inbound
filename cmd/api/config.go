@@ -31,6 +31,28 @@ type runtimeEnv struct {
 	groups        map[string]string
 	ssccPrefix    string
 	ssccExtension int
+	// forecastEnabled starts the weekly forecast job (FORECAST_ENABLED);
+	// placementBasis is the default basis of a compute command (ADR 0019).
+	forecastEnabled bool
+	placementBasis  string
+	// fastAssortmentEnabled and fastAssortmentVolumes are the opt-in settings of
+	// the fast assortment advisory (ADR 0020).
+	fastAssortmentEnabled bool
+	fastAssortmentVolumes map[string]int
+	// coverEnabled starts the days-of-supply job (COVER_ENABLED) and
+	// lowCoverDays is its threshold (LOW_COVER_DAYS, ADR 0021).
+	coverEnabled bool
+	lowCoverDays int
+	// placementOptionsEnabled opens the placement options routes of an inbound
+	// plan (PLACEMENT_OPTIONS_ENABLED, ADR 0023).
+	placementOptionsEnabled bool
+	// arrivalGrace and overdueSweepInterval drive the overdue sweep
+	// (SHIPMENT_ARRIVAL_GRACE, SHIPMENT_OVERDUE_SWEEP_INTERVAL, ADR 0025).
+	arrivalGrace         time.Duration
+	overdueSweepInterval time.Duration
+	// receiptStallGrace drives the stalled receipt page of the same sweep
+	// (SHIPMENT_RECEIPT_STALL_GRACE, ADR 0026).
+	receiptStallGrace time.Duration
 }
 
 // loadRuntime validates the environment before anything is opened or bound.
@@ -51,6 +73,21 @@ func loadRuntime(env func(string) string) (runtimeEnv, error) {
 			return runtimeEnv{}, fmt.Errorf("%s is required: the consumer always runs on real Kafka", name)
 		}
 		rt.groups[name] = env(name)
+	}
+	if err := loadForecast(env, &rt); err != nil {
+		return runtimeEnv{}, err
+	}
+	if err := loadFastAssortment(env, &rt); err != nil {
+		return runtimeEnv{}, err
+	}
+	if err := loadOverdue(env, &rt); err != nil {
+		return runtimeEnv{}, err
+	}
+	if err := loadCover(env, &rt); err != nil {
+		return runtimeEnv{}, err
+	}
+	if err := loadPlacementOptions(env, &rt); err != nil {
+		return runtimeEnv{}, err
 	}
 	rt.ssccPrefix = strings.TrimSpace(env("SSCC_COMPANY_PREFIX"))
 	if rt.ssccPrefix == "" {

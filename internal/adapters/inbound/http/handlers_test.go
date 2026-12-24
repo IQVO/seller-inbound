@@ -29,9 +29,11 @@ const (
 // api is the router over the in-memory doubles, with node n-1 active, a CASE level
 // of 12 eaches declared for item-1 and a seller onboarded through the API.
 type api struct {
-	t   *testing.T
-	h   http.Handler
-	svc *usecases.Service
+	t     *testing.T
+	h     http.Handler
+	svc   *usecases.Service
+	store *memory.Store
+	clock *memory.Clock
 }
 
 func newAPI(t *testing.T) *api { return newAPILogged(t, slog.New(slog.DiscardHandler)) }
@@ -39,12 +41,20 @@ func newAPI(t *testing.T) *api { return newAPILogged(t, slog.New(slog.DiscardHan
 // newAPILogged is newAPI with the router's request logger set (newAPI discards
 // it so the access lines do not flood the test output).
 func newAPILogged(t *testing.T, logger *slog.Logger) *api {
+	return newAPIWith(t, logger, usecases.Config{})
+}
+
+// newAPIWith is newAPILogged with the service Config set (the opt-in switches).
+func newAPIWith(t *testing.T, logger *slog.Logger, cfg usecases.Config) *api {
 	t.Helper()
 	s := memory.NewStore()
+	clock := memory.NewClock(t0)
 	svc := usecases.New(usecases.Deps{
 		UoW: s.UnitOfWork(), Sellers: s.Sellers(), Plans: s.Plans(), Shipments: s.Shipments(), Nodes: s.Nodes(), Scorecard: s.Scorecard(), Capacity: s.Capacity(), Packaging: s.Packaging(),
-		Outbox: s.Outbox(), Inbox: s.Inbox(), Clock: memory.NewClock(t0), IDs: &memory.SequentialIDs{}, SSCC: &memory.SsccIssuer{},
-	}, usecases.Config{})
+		Outbox: s.Outbox(), Inbox: s.Inbox(), Clock: clock, IDs: &memory.SequentialIDs{}, SSCC: &memory.SsccIssuer{},
+		Calendar: s.Calendar(), Forecasts: s.Forecasts(), DemandHeat: s.DemandHeat(), Listings: s.Listings(), PlacementPlans: s.PlacementPlans(),
+		FastPlans: s.FastAssortmentPlans(), Assortment: s.AssortmentFacts(), Cover: s.Cover(),
+	}, cfg)
 	ctx := context.Background()
 	for _, err := range []error{
 		svc.ApplyNodeRegistered(ctx, "e1", requests.NodeRegistered{NodeID: "n-1", NodeType: "FULFILLMENT_CENTER"}),
@@ -55,7 +65,7 @@ func newAPILogged(t *testing.T, logger *slog.Logger) *api {
 			t.Fatal(err)
 		}
 	}
-	return &api{t: t, svc: svc, h: sihttp.NewRouter(&sihttp.Server{Service: svc}, logger, "")}
+	return &api{t: t, svc: svc, store: s, clock: clock, h: sihttp.NewRouter(&sihttp.Server{Service: svc}, logger, "")}
 }
 
 type result struct {

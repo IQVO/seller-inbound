@@ -13,7 +13,12 @@ import (
 	"context"
 	"time"
 
+	"github.com/claudioed/seller-inbound/internal/application/views"
 	"github.com/claudioed/seller-inbound/internal/domain/capacity"
+	"github.com/claudioed/seller-inbound/internal/domain/cover"
+	"github.com/claudioed/seller-inbound/internal/domain/demandcalendar"
+	"github.com/claudioed/seller-inbound/internal/domain/fastassortment"
+	"github.com/claudioed/seller-inbound/internal/domain/forecast"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundplan"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundshipment"
 	"github.com/claudioed/seller-inbound/internal/domain/network"
@@ -49,6 +54,21 @@ type ShipmentRepository interface {
 	// and registers its carton SSCCs network-wide; an SSCC held by another shipment
 	// is ErrSsccTaken and nothing is saved.
 	Save(ctx context.Context, s *inboundshipment.Shipment) error
+	// ListOverdueCandidates returns at most limit SHIPPED shipments never
+	// flagged overdue that shipped strictly before shippedBefore, ordered by
+	// (shippedAt, id) and strictly after the cursor (a zero cursor starts from
+	// the beginning). ADR 0025.
+	ListOverdueCandidates(ctx context.Context, shippedBefore time.Time, after views.OverdueCandidate, limit int) ([]views.OverdueCandidate, error)
+	// ListStalledReceiptCandidates returns at most limit RECEIVING shipments
+	// not flagged stalled whose lastReceiptAt is strictly before
+	// lastReceiptBefore, ordered by (lastReceiptAt, id) and strictly after the
+	// cursor; a candidate's Since is its lastReceiptAt. ADR 0026.
+	ListStalledReceiptCandidates(ctx context.Context, lastReceiptBefore time.Time, after views.OverdueCandidate, limit int) ([]views.OverdueCandidate, error)
+	// StartReceiptClocks sets lastReceiptAt = at on at most limit RECEIVING
+	// shipments that have none (rows an image before ADR 0026 wrote) and
+	// returns how many it set. It touches nothing else, not the version, so
+	// it never conflicts with a concurrent write.
+	StartReceiptClocks(ctx context.Context, at time.Time, limit int) (int, error)
 }
 
 // NodeViewRepository stores the NodeInboundView read model (upsert, no version).
@@ -65,6 +85,9 @@ type NodeViewRepository interface {
 	// region, ordered by node id (ADR 0015): the candidates a NETWORK_SPLIT
 	// plan's redistribution is computed from.
 	RegionFulfillmentCenters(ctx context.Context, regionID string) ([]network.Node, error)
+	// ActiveCrossDocks returns every ACTIVE INBOUND_CROSS_DOCK the view holds,
+	// ordered by node id (ADR 0023): the candidates of an optimized split.
+	ActiveCrossDocks(ctx context.Context) ([]network.Node, error)
 }
 
 // PackagingViewRepository stores the CatalogPackagingView read model (upsert).
@@ -101,7 +124,7 @@ type DemandHeatView interface {
 // ListingView stores the declared-availability half of the demand view
 // (ADR 0012): the latest ListingAvailabilityChanged per (item, node).
 type ListingView interface {
-	// SaveAvailability upserts the (item, node) availability row.
+	// SaveAvailability upserts the (item, node, owner) availability row.
 	SaveAvailability(ctx context.Context, row network.NodeAvailability) error
 	// Availability answers every node's declared availability of the item.
 	Availability(ctx context.Context, catalogItemID string) ([]network.NodeAvailability, error)
@@ -153,6 +176,108 @@ type CapacityAllocations interface {
 	// Allocations answers the seller's reservations of the month, ordered by
 	// node id (the operator-facing honesty surface, ADR 0015).
 	Allocations(ctx context.Context, sellerID, month string) ([]capacity.Allocation, error)
+}
+
+// DemandCalendar persists DemandCalendarEntry aggregates (ADR 0019).
+type DemandCalendar interface {
+	// Get returns the entry, or ErrNotFound.
+	Get(ctx context.Context, id demandcalendar.ID) (*demandcalendar.Entry, error)
+	// Save persists the entry under the concurrency rule of the package comment.
+	Save(ctx context.Context, e *demandcalendar.Entry) error
+	// List returns the entries ordered by start date then id. An empty
+	// regionID means every entry; a regionID keeps the entries of that region
+	// AND the ones that apply to every region. An empty state means both.
+	List(ctx context.Context, regionID string, state demandcalendar.State) ([]*demandcalendar.Entry, error)
+}
+
+// ForecastStore holds the forecast read model and its scores (ADR 0019).
+type ForecastStore interface {
+	// WeeklyDemand sums the live released lines per (item, region, ISO week)
+	// for the weeks that start in [from, to). A line whose node has no region
+	// yet contributes nothing.
+	WeeklyDemand(ctx context.Context, from, to time.Time) ([]forecast.WeeklyDemand, error)
+	// SaveForecasts upserts the rows. A row whose week_start is at or before
+	// frozenThrough is never rewritten (a week is frozen when it starts); a
+	// new such row is not created either. It answers how many rows it wrote.
+	SaveForecasts(ctx context.Context, rows []forecast.StoredRow, frozenThrough time.Time) (int, error)
+	// Forecasts answers the method's rows whose week starts in [from, to),
+	// ordered by region, item, week. An empty itemID or regionID matches all.
+	Forecasts(ctx context.Context, method, catalogItemID, regionID string, from, to time.Time) ([]forecast.StoredRow, error)
+	// ForecastWeeks answers the distinct week starts of the method's rows in
+	// [from, to), oldest first.
+	ForecastWeeks(ctx context.Context, method string, from, to time.Time) ([]time.Time, error)
+	// LastComputedAt is the newest computed_at of the method's rows; ok is
+	// false while there is none.
+	LastComputedAt(ctx context.Context, method string) (at time.Time, ok bool, err error)
+	// SaveScore inserts the score unless the (method, region, week) already
+	// has one; inserted tells which. Replays therefore yield one row.
+	SaveScore(ctx context.Context, s forecast.ScoreRow) (inserted bool, err error)
+	// Scores answers the method's scores of the weeks in [from, to), ordered
+	// by week then region.
+	Scores(ctx context.Context, method string, from, to time.Time) ([]forecast.ScoreRow, error)
+}
+
+// FastAssortmentPlans persists FastAssortmentPlan aggregates (ADR 0020).
+type FastAssortmentPlans interface {
+	// Get returns the plan, or ErrNotFound.
+	Get(ctx context.Context, id fastassortment.ID) (*fastassortment.Plan, error)
+	// Save persists the plan under the concurrency rule of the package comment.
+	Save(ctx context.Context, p *fastassortment.Plan) error
+	// LatestOf returns the node's newest plan, or ErrNotFound.
+	LatestOf(ctx context.Context, nodeID string) (*fastassortment.Plan, error)
+	// List returns the plans, newest first (keyset-paged after the
+	// (afterCreatedAt, afterPlanID) row the caller last saw; a zero
+	// afterCreatedAt is page one), at most limit rows. An empty nodeID means
+	// every node.
+	List(ctx context.Context, nodeID string, afterCreatedAt time.Time, afterPlanID string, limit int) ([]*fastassortment.Plan, error)
+}
+
+// AssortmentFacts is the read model of the fast assortment advisory (ADR 0020):
+// the demand lines of the order-sourcing releases with their order id, and the
+// unit volume the sellers declared on their inbound plans.
+type AssortmentFacts interface {
+	// RegionItemDemand answers the units released to the region's nodes since
+	// from, per item, most demanded first (ties by item id). A node whose
+	// region the view does not know yet contributes nothing.
+	RegionItemDemand(ctx context.Context, regionID string, from time.Time) ([]fastassortment.ItemUnits, error)
+	// OrderLines answers EVERY released line (with an order id) of every order
+	// that has at least one line released to the region within [from, to],
+	// ordered by order, assignment, group and line.
+	OrderLines(ctx context.Context, regionID string, from, to time.Time) ([]fastassortment.OrderLine, error)
+	// SaveItemVolume records the seller-declared volume of one unit; the
+	// latest declaration (by at) wins, an older one is ignored.
+	SaveItemVolume(ctx context.Context, catalogItemID string, unitVolumeDm3 int, at time.Time) error
+	// ItemVolumes answers the known unit volume of the items; an item with
+	// none is absent from the map.
+	ItemVolumes(ctx context.Context, catalogItemIDs []string) (map[string]int, error)
+}
+
+// SellerCover is the read model of the days-of-supply signal (ADR 0021): the
+// stock a seller holds per node (owner-scoped, unlike the placement view), the
+// facts the rule reads from the demand and forecast views, and the stored
+// assessment of each (seller, item).
+type SellerCover interface {
+	// SaveStock upserts the (seller, item, node) row; a row whose asOf is
+	// older than the stored one is ignored.
+	SaveStock(ctx context.Context, row cover.StockRow) error
+	// StockUnits sums the seller's available units of the item over nodes.
+	StockUnits(ctx context.Context, sellerID, catalogItemID string) (int64, error)
+	// SellerDemand sums, per (seller, item), the units of the lines that
+	// carry an owner and were released in [from, to), ordered by seller then item.
+	SellerDemand(ctx context.Context, from, to time.Time) ([]cover.SellerDemand, error)
+	// ReleasedUnits sums the units released in [from, to) per item, every owner.
+	ReleasedUnits(ctx context.Context, from, to time.Time) (map[string]int64, error)
+	// ForecastedUnits sums, per item and over every region, the forecast of
+	// the method for the weeks whose Monday is in [from, to).
+	ForecastedUnits(ctx context.Context, method string, from, to time.Time) (map[string]int64, error)
+	// State returns the stored assessment of (seller, item).
+	State(ctx context.Context, sellerID, catalogItemID string) (cover.State, bool, error)
+	// SaveState inserts or overwrites the assessment.
+	SaveState(ctx context.Context, s cover.State) error
+	// Counts answers how many items of the seller are assessed and how many are low.
+	Counts(ctx context.Context, sellerID string) (assessed, low int, err error)
+	// LastAssessedAt is the newest assessment instant of any item.
+	LastAssessedAt(ctx context.Context) (at time.Time, ok bool, err error)
 }
 
 // EventOutbox is the write side of the transactional outbox. Called with the

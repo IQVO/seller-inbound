@@ -60,3 +60,7 @@ no new subscription and no synchronous call.
 ## Addendum 2026-11-13: current state
 
 The demand half of `DemandHeatView` is fed by order-sourcing `FulfillmentReleasedToNode` and `FulfillmentCancelled`, not by `FulfillmentLocked` (`ApplyFulfillmentReleased` and `ApplyFulfillmentCancelled`, `internal/application/usecases/consumers.go`; `apis/asyncapi.yaml`). Demand is therefore observed at release time, not lock time. `PlacementPlanSuggested` goes only to the events topic (`internal/adapters/outbound/kafka/encoder.go`, `streamFor`). The order-sourcing consumer was not started by `cmd/api` when this addendum was written; [ADR 0016](./0016-start-the-order-sourcing-consumer.md) starts it.
+
+## Addendum 2026-12-04: availability is per owner
+
+The availability half of `DemandHeatView` is keyed by (item, node, owner), not (item, node): [ADR 0022](./0022-placement-availability-is-per-owner.md).

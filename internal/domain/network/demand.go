@@ -30,6 +30,14 @@ type DemandLine struct {
 	CatalogItemID string
 	Quantity      int
 	ReleasedAt    time.Time
+	// OrderID is the customer order the line belongs to, as order-sourcing
+	// released it; empty for a line recorded before ADR 0020 or released
+	// without one. It is the co-occurrence fact of the fast assortment.
+	OrderID string
+	// OwnerRef is the seller whose stock the line takes (order-sourcing's
+	// lines[].ownerRef, ADR 0021); empty when the line is operator-owned or was
+	// recorded before the column existed.
+	OwnerRef string
 }
 
 // DemandRelease is one FulfillmentReleasedToNode event folded into
@@ -48,6 +56,30 @@ type ReleaseLine struct {
 	LineNo        int
 	CatalogItemID string
 	Quantity      int
+	// OrderID is the order of the line (ADR 0020); empty when unknown.
+	OrderID string
+	// OwnerRef is the seller of the line (ADR 0021); empty when operator-owned.
+	OwnerRef string
+}
+
+// OrderIDOf keeps a consumed order id only when it is a valid id: the order id
+// is a co-occurrence hint, so a value the context cannot hold must never
+// dead-letter the release that carries the demand itself.
+func OrderIDOf(raw string) string {
+	if shared.ValidID(raw) {
+		return raw
+	}
+	return ""
+}
+
+// OwnerRefOf keeps a consumed owner only when it is a valid owner reference:
+// like the order id it is a hint, so a value the context cannot hold must never
+// dead-letter the release that carries the demand itself.
+func OwnerRefOf(raw string) string {
+	if shared.ValidOwnerRef(raw) {
+		return raw
+	}
+	return ""
 }
 
 // Validate checks the release before it is recorded. A release with no lines
@@ -85,7 +117,7 @@ func (r DemandRelease) LinesOf() []DemandLine {
 	out := make([]DemandLine, 0, len(r.Lines))
 	for _, l := range r.Lines {
 		out = append(out, DemandLine{AssignmentID: r.AssignmentID, GroupNo: r.GroupNo, LineNo: l.LineNo,
-			NodeID: r.NodeID, CatalogItemID: l.CatalogItemID, Quantity: l.Quantity, ReleasedAt: r.ReleasedAt})
+			NodeID: r.NodeID, CatalogItemID: l.CatalogItemID, Quantity: l.Quantity, ReleasedAt: r.ReleasedAt, OrderID: l.OrderID, OwnerRef: l.OwnerRef})
 	}
 	return out
 }
@@ -108,6 +140,10 @@ type NodeAvailability struct {
 	NodeID        string
 	AvailableQty  int
 	AsOf          time.Time
+	// OwnerRef is the seller that owns the listing (offer-availability's
+	// optional ownerRef); empty for operator-owned stock. It is part of the
+	// row's key, so two owners of one (item, node) never overwrite each other.
+	OwnerRef string
 }
 
 // Validate checks the availability row before it is stored.
@@ -124,13 +160,22 @@ func (n NodeAvailability) Validate() error {
 	if n.AsOf.IsZero() {
 		return shared.Invalid("asOf is required")
 	}
+	if n.OwnerRef != "" && !shared.ValidOwnerRef(n.OwnerRef) {
+		return shared.Invalid("ownerRef must be a valid owner reference")
+	}
 	return nil
 }
 
+// SubtypeReserve is the node-topology FULFILLMENT_CENTER subtype of a reserve
+// building (node-topology ADR 0022): it holds stock behind the forward nodes
+// and is never a placement target (ADR 0024).
+const SubtypeReserve = "RESERVE"
+
 // IsPlacementCandidate reports whether the node is a placement target of the
-// advisory: an ACTIVE, vendor-operated fulfillment center (ADR 0012). Seller
-// stock sits at vendor nodes; network-operated buildings and non-FC types are
-// not where a seller's forward inbound belongs.
+// advisory: an ACTIVE, vendor-operated fulfillment center that is not a
+// RESERVE one (ADR 0012, ADR 0024). Seller stock sits at vendor nodes;
+// network-operated buildings, non-FC types and reserve buildings are not where
+// a seller's forward inbound belongs. An empty or unknown subtype is a candidate.
 func (n Node) IsPlacementCandidate() bool {
-	return n.Type == TypeFulfillmentCenter && n.Status == NodeActive && n.Operator == OperatorVendor
+	return n.Type == TypeFulfillmentCenter && n.Status == NodeActive && n.Operator == OperatorVendor && n.Subtype != SubtypeReserve
 }

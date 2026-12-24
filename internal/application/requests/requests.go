@@ -80,6 +80,8 @@ type NodeInbound struct {
 type NodeRegistered struct {
 	NodeID   string
 	NodeType string
+	// Subtype is node-topology's optional subtype (ADR 0024); "" when absent.
+	Subtype  string
 	Operator string
 	RegionID string
 }
@@ -90,6 +92,9 @@ type NodeProfileDeclared struct {
 	NodeID          string
 	ProfileRevision int
 	Inbound         *NodeInbound
+	// FastAssortmentVolumeDm3 is the volume the node declared for its curated
+	// fast assortment (ADR 0020); 0 = none.
+	FastAssortmentVolumeDm3 int
 }
 
 // NodeLifecycle is a consumed NodeActivated, NodeSuspended or NodeRetired.
@@ -142,6 +147,12 @@ type ReleaseLine struct {
 	LineNo        int
 	CatalogItemID string
 	Quantity      int
+	// OrderID is the customer order of the line (ADR 0020); empty when the
+	// release carries none.
+	OrderID string
+	// OwnerRef is the seller whose stock the line takes (ADR 0021); empty
+	// when the line is operator-owned.
+	OwnerRef string
 }
 
 // FulfillmentReleased is the consumed order-sourcing
@@ -168,6 +179,9 @@ type ListingAvailabilityChanged struct {
 	NodeID        string
 	AvailableQty  int
 	AsOf          time.Time
+	// OwnerRef is the owning seller of the listing (ADR 0021); empty for an
+	// operator-owned listing.
+	OwnerRef string
 }
 
 // ComputePlacementPlan is command ComputePlacementPlan. CoverDays is 0 when
@@ -176,4 +190,26 @@ type ComputePlacementPlan struct {
 	SellerID      string
 	CatalogItemID string
 	CoverDays     int
+	// Basis is the formula version asked for; empty means the service default
+	// (PLACEMENT_BASIS_DEFAULT, else demand-heat-v1; ADR 0019).
+	Basis string
+}
+
+// CreateCalendarEntry is command CreateDemandCalendarEntry (ADR 0019). The
+// dates are UTC calendar dates; RegionID is empty for every region.
+type CreateCalendarEntry struct {
+	Kind      string
+	RegionID  string
+	StartDate time.Time
+	EndDate   time.Time
+	LiftBps   int
+}
+
+// ComputeFastAssortmentPlan is command ComputeFastAssortmentPlan (ADR 0020).
+// CoverDays is 0 when the client omitted it (the use case applies the default);
+// Basis empty means the service default (PLACEMENT_BASIS_DEFAULT).
+type ComputeFastAssortmentPlan struct {
+	NodeID    string
+	CoverDays int
+	Basis     string
 }

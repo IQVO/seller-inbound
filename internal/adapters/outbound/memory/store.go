@@ -21,6 +21,10 @@ import (
 
 	"github.com/claudioed/seller-inbound/internal/application/ports"
 	"github.com/claudioed/seller-inbound/internal/domain/capacity"
+	"github.com/claudioed/seller-inbound/internal/domain/cover"
+	"github.com/claudioed/seller-inbound/internal/domain/demandcalendar"
+	"github.com/claudioed/seller-inbound/internal/domain/fastassortment"
+	"github.com/claudioed/seller-inbound/internal/domain/forecast"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundplan"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundshipment"
 	"github.com/claudioed/seller-inbound/internal/domain/network"
@@ -60,6 +64,7 @@ type demandKey struct {
 type availKey struct {
 	item   string
 	nodeID string
+	owner  string
 }
 
 // Store is the shared state of the in-memory doubles.
@@ -75,6 +80,13 @@ type Store struct {
 	listings       map[availKey]network.NodeAvailability
 	placementPlans map[placementplan.ID]placementplan.Snapshot
 	capacity       map[allocKey]capacity.Allocation
+	calendar       map[demandcalendar.ID]demandcalendar.Snapshot
+	forecasts      map[forecastKey]forecast.StoredRow
+	scores         map[forecastKey]forecast.ScoreRow
+	fastPlans      map[fastassortment.ID]fastassortment.Snapshot
+	itemVolumes    map[string]itemVolume
+	stock          map[stockKey]cover.StockRow
+	coverStates    map[coverKey]cover.State
 	inbox          map[string]string
 	outbox         []shared.Event
 	receipts       map[string]scorecard.Receipt
@@ -90,6 +102,9 @@ func NewStore() *Store {
 		demand: map[demandKey][]network.DemandLine{}, listings: map[availKey]network.NodeAvailability{},
 		placementPlans: map[placementplan.ID]placementplan.Snapshot{}, capacity: map[allocKey]capacity.Allocation{},
 		inbox: map[string]string{}, receipts: map[string]scorecard.Receipt{},
+		calendar: map[demandcalendar.ID]demandcalendar.Snapshot{}, forecasts: map[forecastKey]forecast.StoredRow{},
+		scores: map[forecastKey]forecast.ScoreRow{}, fastPlans: map[fastassortment.ID]fastassortment.Snapshot{},
+		itemVolumes: map[string]itemVolume{}, stock: map[stockKey]cover.StockRow{}, coverStates: map[coverKey]cover.State{},
 	}
 }
 
@@ -106,6 +121,13 @@ type state struct {
 	listings       map[availKey]network.NodeAvailability
 	placementPlans map[placementplan.ID]placementplan.Snapshot
 	capacity       map[allocKey]capacity.Allocation
+	calendar       map[demandcalendar.ID]demandcalendar.Snapshot
+	forecasts      map[forecastKey]forecast.StoredRow
+	scores         map[forecastKey]forecast.ScoreRow
+	fastPlans      map[fastassortment.ID]fastassortment.Snapshot
+	itemVolumes    map[string]itemVolume
+	stock          map[stockKey]cover.StockRow
+	coverStates    map[coverKey]cover.State
 	inbox          map[string]string
 	outbox         []shared.Event
 	receipts       map[string]scorecard.Receipt
@@ -124,7 +146,10 @@ func (s *Store) capture() state {
 	return state{sellers: cloneMap(s.sellers), plans: cloneMap(s.plans), shipments: cloneMap(s.shipments), sscc: cloneMap(s.sscc),
 		nodes: cloneMap(s.nodes), packaging: cloneMap(s.packaging), inbox: cloneMap(s.inbox), outbox: slices.Clone(s.outbox),
 		demand: cloneMap(s.demand), listings: cloneMap(s.listings), placementPlans: cloneMap(s.placementPlans),
-		capacity: cloneMap(s.capacity), receipts: cloneMap(s.receipts), occurs: slices.Clone(s.occurs)}
+		capacity: cloneMap(s.capacity), receipts: cloneMap(s.receipts), occurs: slices.Clone(s.occurs),
+		calendar: cloneMap(s.calendar), forecasts: cloneMap(s.forecasts), scores: cloneMap(s.scores),
+		fastPlans: cloneMap(s.fastPlans), itemVolumes: cloneMap(s.itemVolumes),
+		stock: cloneMap(s.stock), coverStates: cloneMap(s.coverStates)}
 }
 
 func (s *Store) restore(st state) {
@@ -132,6 +157,9 @@ func (s *Store) restore(st state) {
 	s.nodes, s.packaging, s.inbox, s.outbox = st.nodes, st.packaging, st.inbox, st.outbox
 	s.demand, s.listings, s.placementPlans = st.demand, st.listings, st.placementPlans
 	s.capacity, s.receipts, s.occurs = st.capacity, st.receipts, st.occurs
+	s.calendar, s.forecasts, s.scores = st.calendar, st.forecasts, st.scores
+	s.fastPlans, s.itemVolumes = st.fastPlans, st.itemVolumes
+	s.stock, s.coverStates = st.stock, st.coverStates
 }
 
 // txKey marks a ctx that carries the open unit of work of one store.
@@ -205,6 +233,21 @@ func (s *Store) PlacementPlans() *PlacementPlanRepository { return &PlacementPla
 
 // Capacity returns the in-memory CapacityAllocations double (ADR 0015).
 func (s *Store) Capacity() *CapacityAllocations { return &CapacityAllocations{s} }
+
+// Calendar returns the in-memory DemandCalendar double (ADR 0019).
+func (s *Store) Calendar() *DemandCalendar { return &DemandCalendar{s} }
+
+// Forecasts returns the in-memory ForecastStore double (ADR 0019).
+func (s *Store) Forecasts() *ForecastStore { return &ForecastStore{s} }
+
+// FastAssortmentPlans returns the in-memory FastAssortmentPlans double (ADR 0020).
+func (s *Store) FastAssortmentPlans() *FastAssortmentPlans { return &FastAssortmentPlans{s} }
+
+// AssortmentFacts returns the in-memory AssortmentFacts double (ADR 0020).
+func (s *Store) AssortmentFacts() *AssortmentFacts { return &AssortmentFacts{s} }
+
+// Cover returns the in-memory SellerCover double (ADR 0021).
+func (s *Store) Cover() *SellerCover { return &SellerCover{s} }
 
 // Inbox returns the ProcessedEvents double.
 func (s *Store) Inbox() *Inbox { return &Inbox{s} }

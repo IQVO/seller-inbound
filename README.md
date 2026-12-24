@@ -58,7 +58,7 @@ cmd/si-projector/            analytics projector: this context's own two topics 
                              analytical Postgres (optional, ADR 0017)
 cmd/si-reports/              read-only analytics reports (GET /reports/seller-inbound-performance)
 internal/
-  domain/                    seller, inboundplan, inboundshipment, network, scorecard,
+  domain/                    seller, inboundplan, inboundshipment, network, scorecard, placementoption,
                              shared — pure business logic
   application/
     ports/                   OUT interfaces only (repos, EventPublisher, Clock)
@@ -83,7 +83,7 @@ internal/
   bootretry/ testing/        boot retry, shared test helpers
 apis/                        openapi.yaml (REST) + asyncapi.yaml (events)
 docs/adr/                    16 ADRs + index
-features/                    13 godog feature files (168 scenarios, 222 executed)
+features/                    16 godog feature files (185 scenarios, 239 executed)
 charts/seller-inbound/       the Helm chart
 web/                         the operator micro-frontend remote
 ```
@@ -99,13 +99,13 @@ com.retailnetwork.partner.seller-inbound.inboundshipment.InboundShipmentShipped
 com.retailnetwork.partner.seller-inbound.seller.SellerOnboarded
 ```
 
-Specified in `apis/asyncapi.yaml` — ten published and eleven consumed event types (counted from its `send` and `receive` operations):
+Specified in `apis/asyncapi.yaml` — fifteen published and eleven consumed event types (counted from its `send` and `receive` operations):
 
 | Topic | Direction | Messages |
 |---|---|---|
-| `retailnetwork.seller-inbound.events` | publishes (via the transactional outbox) | `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `SellerSuspended`, `SellerReinstated` (ADR 0013), `PlacementPlanSuggested` (ADR 0012) |
-| `retailnetwork.seller-inbound.analytics` | publishes (analytics-only, via the outbox) | `SellerOnboarded`, `InboundPlanConfirmed`, `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded` |
-| both own topics above | consumed by `cmd/si-projector` (`ANALYTICS_CONSUMER_GROUP`, ADR 0017) | `InboundPlanConfirmed`, `PlacementPlanSuggested`, `InboundShipmentReceived` (the other seven types are acknowledged and skipped) |
+| `retailnetwork.seller-inbound.events` | publishes (via the transactional outbox) | `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `InboundShipmentArrivalOverdue` (ADR 0025), `SellerSuspended`, `SellerReinstated` (ADR 0013), `PlacementPlanSuggested` (ADR 0012), `FastAssortmentSuggested` (ADR 0020) |
+| `retailnetwork.seller-inbound.analytics` | publishes (analytics-only, via the outbox) | `SellerOnboarded`, `InboundPlanConfirmed`, `InboundPlacementConfirmed` (ADR 0023), `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`, `DemandForecastScored`, `SellerItemCoverChanged` (ADR 0021) |
+| both own topics above | consumed by `cmd/si-projector` (`ANALYTICS_CONSUMER_GROUP`, ADR 0017) | `InboundPlanConfirmed`, `InboundPlacementConfirmed`, `PlacementPlanSuggested`, `InboundShipmentReceived`, `DemandForecastScored`, `SellerItemCoverChanged` (the other nine types are acknowledged and skipped) |
 | `retailnetwork.node-topology.events` | consumes (`NODE_CONSUMER_GROUP`) | `NodeRegistered`, `NodeActivated`, `NodeSuspended`, `NodeRetired`, `NodeOperationalProfileDeclared` |
 | `retailnetwork.offer-availability.events` | consumes (`CATALOG_CONSUMER_GROUP`) | `CatalogItemPackagingDeclared`, `CatalogItemPackLevelRetired`, `ListingAvailabilityChanged` (availability half of the placement `DemandHeatView`, ADR 0012) |
 | `retailnetwork.vendor-connectivity.events` | consumes (`RECEIPT_CONSUMER_GROUP`) | `InboundReceiptSubmitted` (the carton-level receipt that closes a shipment) |
@@ -212,9 +212,9 @@ Deployed, the remote is served by its own nginx pod behind the web gateway at `h
 ## Tests
 
 - **Unit**: `make test` — domain, use cases, handlers, adapters.
-- **BDD**: `make bdd` — godog scenarios in `features/` (13 feature files).
+- **BDD**: `make bdd` — godog scenarios in `features/` (15 feature files).
 - **Integration**: `make integration` — testcontainers Postgres + Kafka.
-- **Mutation**: `make mutation` (blocking subset) / `make mutation-full` — gremlins, config in `.gremlins.yaml`.
+- **Mutation**: `make mutation` (gremlins once per `internal/domain` package, as the blocking CI job `mutation-fast`) / `make mutation-full` (`./internal/domain`) — config in `.gremlins.yaml`, per-package numbers in `MUTATION.md`.
 - **Architecture fitness**: `make arch-test` — `internal/architecture/` (hexagonal rule, CloudEvents-only, catalogue, Kafka rules, read-only MCP/A2A).
 - **Web**: lint/typecheck/test/build of `web/` against `warehouse-ui-kit`.
 

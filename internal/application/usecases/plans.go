@@ -89,6 +89,9 @@ func (s *Service) CreateInboundPlan(ctx context.Context, in requests.CreateInbou
 		if err := s.d.Capacity.Reserve(ctx, in.SellerID, month, in.DestinationNodeID, p.VolumeDm3(), now); err != nil {
 			return err
 		}
+		if err := s.recordItemVolumes(ctx, lines, now); err != nil {
+			return err
+		}
 		out = planView(p)
 		return nil
 	})

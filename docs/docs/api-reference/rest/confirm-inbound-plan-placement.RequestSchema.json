@@ -1,0 +1,1 @@
+{"title":"Body","body":{"required":true,"content":{"application/json":{"schema":{"type":"object","additionalProperties":false,"required":["optionId"],"properties":{"optionId":{"type":"string"}},"title":"PlacementChoiceRequest"},"example":{"optionId":"OPTIMIZED_SPLIT:ixd-1"}}}}}

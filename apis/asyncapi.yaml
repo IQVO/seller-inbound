@@ -21,7 +21,7 @@ info:
     Event catalog for the **seller-inbound** bounded context of the retail network (partner tier): the seller-facing front door for stock coming into the network.
     The REST contract is `apis/openapi.yaml`.
 
-    **Published.** Ten types. `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `PlacementPlanSuggested`, `SellerSuspended` and `SellerReinstated` go ONLY to `retailnetwork.seller-inbound.events` (the seller status events are integration facts since ADR 0013); the other four (`SellerOnboarded`, `InboundPlanConfirmed`, `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`) go ONLY to `retailnetwork.seller-inbound.analytics` (the model marks them analytics only). Every event leaves through a **transactional outbox**: the aggregate row and the already-encoded events are written in ONE database transaction and an always-on relay drains them to Kafka (at-least-once; the CloudEvents `id` is stored with the outbox row, so a retry republishes the same `id`).
+    **Published.** Fifteen types. `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `InboundShipmentArrivalOverdue`, `PlacementPlanSuggested`, `FastAssortmentSuggested`, `SellerSuspended` and `SellerReinstated` go ONLY to `retailnetwork.seller-inbound.events` (the seller status events are integration facts since ADR 0013); the other seven (`SellerOnboarded`, `InboundPlanConfirmed`, `InboundPlacementConfirmed`, `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`, `DemandForecastScored`, `SellerItemCoverChanged`) go ONLY to `retailnetwork.seller-inbound.analytics` (the model marks them analytics only). Every event leaves through a **transactional outbox**: the aggregate row and the already-encoded events are written in ONE database transaction and an always-on relay drains them to Kafka (at-least-once; the CloudEvents `id` is stored with the outbox row, so a retry republishes the same `id`).
 
     **Consumed.** Eleven types from four producers (ADR 0003, ADR 0012): node-topology `NodeRegistered`, `NodeOperationalProfileDeclared`, `NodeActivated`, `NodeSuspended`, `NodeRetired` (local NodeInboundView); offer-availability `CatalogItemPackagingDeclared`, `CatalogItemPackLevelRetired` (local CatalogPackagingView), `ListingAvailabilityChanged` (DemandHeatView, the declared-availability half); order-sourcing `FulfillmentReleasedToNode`, `FulfillmentCancelled` (DemandHeatView, the demand half); vendor-connectivity `InboundReceiptSubmitted`. Each is deduplicated on the CloudEvents `id` in the `processed_events` inbox table and dispatched on the full `type`; a message that is not a valid CloudEvents 1.0 envelope is skipped with a WARN and a type this context does not act on is ignored (both are committed past). `data` is decoded tolerantly (unknown fields are ignored). Offsets are committed only after the handler succeeded; a transient failure retries the same message with capped exponential backoff, and a payload that can never be applied (a value the domain refuses, a forbidden transition, an unknown shipment) or an exhausted retry budget is dead-lettered to `<topic>.dlq` with the headers `x-dlq-source-topic`, `x-dlq-source-partition`, `x-dlq-source-offset`, `x-dlq-error` and `x-dlq-failed-at`. The consumed `data` below lists only the fields this context relies on. There are no synchronous calls to any neighbour.
 
@@ -41,7 +41,7 @@ channels:
   sellerInboundEvents:
     address: retailnetwork.seller-inbound.events
     title: seller-inbound integration topic
-    description: This service's integration topic, written by the outbox relay; key = subject. Carries the three shipment events other contexts consume, the seller status events SellerSuspended and SellerReinstated (consumed by offer-availability, ADR 0013) plus PlacementPlanSuggested (analytics only in v1, ADR 0012). Every message carries the CloudEvents content-type header.
+    description: This service's integration topic, written by the outbox relay; key = subject. Carries the three shipment events other contexts consume, InboundShipmentArrivalOverdue (no consumer yet, ADR 0025), the seller status events SellerSuspended and SellerReinstated (consumed by offer-availability, ADR 0013) plus PlacementPlanSuggested (analytics only in v1, ADR 0012) and FastAssortmentSuggested (ADR 0020). Every message carries the CloudEvents content-type header.
       Dispatch on the full `type`, ignore unknown types, dedupe on `id`.
     messages:
       InboundShipmentLabelled:
@@ -50,8 +50,12 @@ channels:
         $ref: '#/components/messages/InboundShipmentShipped'
       InboundShipmentReceived:
         $ref: '#/components/messages/InboundShipmentReceived'
+      InboundShipmentArrivalOverdue:
+        $ref: '#/components/messages/InboundShipmentArrivalOverdue'
       PlacementPlanSuggested:
         $ref: '#/components/messages/PlacementPlanSuggested'
+      FastAssortmentSuggested:
+        $ref: '#/components/messages/FastAssortmentSuggested'
       SellerSuspended:
         $ref: '#/components/messages/SellerSuspended'
       SellerReinstated:
@@ -59,7 +63,7 @@ channels:
   sellerInboundAnalytics:
     address: retailnetwork.seller-inbound.analytics
     title: seller-inbound analytics topic
-    description: Analytics-only events. No other context consumes them; this context's own analytics projector (`cmd/si-projector`, consumer group `ANALYTICS_CONSUMER_GROUP`, ADR 0017) reads `InboundPlanConfirmed` from here, together with the events topic, into a separate analytical database.
+    description: Analytics-only events. No other context consumes them; this context's own analytics projector (`cmd/si-projector`, consumer group `ANALYTICS_CONSUMER_GROUP`, ADR 0017) reads `InboundPlanConfirmed`, `InboundPlacementConfirmed`, `DemandForecastScored` and `SellerItemCoverChanged` from here, together with the events topic, into a separate analytical database.
     messages:
       SellerOnboarded:
         $ref: '#/components/messages/SellerOnboarded'
@@ -69,6 +73,12 @@ channels:
         $ref: '#/components/messages/InboundDiscrepancyRecorded'
       SellerComplianceViolationRecorded:
         $ref: '#/components/messages/SellerComplianceViolationRecorded'
+      DemandForecastScored:
+        $ref: '#/components/messages/DemandForecastScored'
+      SellerItemCoverChanged:
+        $ref: '#/components/messages/SellerItemCoverChanged'
+      InboundPlacementConfirmed:
+        $ref: '#/components/messages/InboundPlacementConfirmed'
   nodeTopologyEvents:
     address: retailnetwork.node-topology.events
     title: node-topology integration topic
@@ -117,7 +127,7 @@ operations:
     title: Publish seller-inbound integration events
     summary: Publish the shipment and seller status events other contexts consume plus the placement advisory.
     description: The service sends InboundShipmentLabelled, InboundShipmentShipped, InboundShipmentReceived, SellerSuspended and SellerReinstated (ADR 0013) to `retailnetwork.seller-inbound.events`
-      through the transactional outbox, plus PlacementPlanSuggested (analytics only in v1, ADR 0012). Consumers route on the full `type`.
+      through the transactional outbox, plus InboundShipmentArrivalOverdue (ADR 0025), PlacementPlanSuggested (analytics only in v1, ADR 0012) and FastAssortmentSuggested (ADR 0020). Consumers route on the full `type`.
     tags:
     - name: inboundshipment
     - name: seller
@@ -127,15 +137,17 @@ operations:
     - $ref: '#/channels/sellerInboundEvents/messages/InboundShipmentLabelled'
     - $ref: '#/channels/sellerInboundEvents/messages/InboundShipmentShipped'
     - $ref: '#/channels/sellerInboundEvents/messages/InboundShipmentReceived'
+    - $ref: '#/channels/sellerInboundEvents/messages/InboundShipmentArrivalOverdue'
     - $ref: '#/channels/sellerInboundEvents/messages/PlacementPlanSuggested'
+    - $ref: '#/channels/sellerInboundEvents/messages/FastAssortmentSuggested'
     - $ref: '#/channels/sellerInboundEvents/messages/SellerSuspended'
     - $ref: '#/channels/sellerInboundEvents/messages/SellerReinstated'
   publishSellerInboundAnalytics:
     action: send
     title: Publish seller-inbound analytics events
     summary: Publish the analytics-only events through the transactional outbox.
-    description: SellerOnboarded, InboundPlanConfirmed, InboundDiscrepancyRecorded and SellerComplianceViolationRecorded go ONLY to `retailnetwork.seller-inbound.analytics`; no context consumes
-      them.
+    description: SellerOnboarded, InboundPlanConfirmed, InboundPlacementConfirmed, InboundDiscrepancyRecorded, SellerComplianceViolationRecorded, DemandForecastScored and SellerItemCoverChanged go ONLY to `retailnetwork.seller-inbound.analytics`;
+      no context consumes them.
     tags:
     - name: seller
     channel:
@@ -145,6 +157,9 @@ operations:
     - $ref: '#/channels/sellerInboundAnalytics/messages/InboundPlanConfirmed'
     - $ref: '#/channels/sellerInboundAnalytics/messages/InboundDiscrepancyRecorded'
     - $ref: '#/channels/sellerInboundAnalytics/messages/SellerComplianceViolationRecorded'
+    - $ref: '#/channels/sellerInboundAnalytics/messages/DemandForecastScored'
+    - $ref: '#/channels/sellerInboundAnalytics/messages/SellerItemCoverChanged'
+    - $ref: '#/channels/sellerInboundAnalytics/messages/InboundPlacementConfirmed'
   receiveNodeTopologyEvents:
     action: receive
     title: Receive node-topology events
@@ -317,6 +332,116 @@ components:
               gtin: '00614141000036'
               qtyEaches: 24
             confirmedAt: '2026-10-24T13:00:00Z'
+    DemandForecastScored:
+      name: DemandForecastScored
+      x-no-consumer-reason: Analytics-only fact (ADR 0019); published to the analytics topic for reporting and no context in the network consumes it (this context's own projector does not count as a consumer).
+      title: A forecast week was scored
+      summary: The forecast of one region and one week was compared with what was released.
+      description: '`type` = `com.retailnetwork.partner.seller-inbound.demandforecast.DemandForecastScored`; subject and key = `scoreId` = `<method>:<regionId>:<weekStart>` (deterministic: a replay
+        dedupes); stream `analytics`. Raised once per (method, region, week) by the weekly forecast job (ADR 0019) when the week is complete. `forecastUnits` is the sum of the forecast rows of the week
+        (the forecast made one week before), `actualUnits` the units released in it, `absErrorUnits` the sum over items of |forecast - actual| (an item with demand and no forecast counts forecast 0),
+        `itemCount` the items compared. WAPE = absErrorUnits / actualUnits is derived by the report. No PII, no money. Analytics only.'
+      contentType: application/cloudevents+json
+      tags:
+      - name: demandforecast
+      payload:
+        $ref: '#/components/schemas/DemandForecastScoredEvent'
+      examples:
+      - name: demandForecastScored
+        summary: The forecast of reg-east for the week of 2026-12-14 was scored.
+        payload:
+          specversion: '1.0'
+          id: 3f6c2a9e-8b1d-4c7a-9e55-0d2f6b7a1cb9
+          source: /retailnetwork/seller-inbound
+          type: com.retailnetwork.partner.seller-inbound.demandforecast.DemandForecastScored
+          subject: seasonal-calendar-v1:reg-east:2026-12-14
+          time: '2026-12-21T02:00:00Z'
+          datacontenttype: application/json
+          dataschema: urn:retailnetwork:seller-inbound:analytics:DemandForecastScored:v1
+          data:
+            method: seasonal-calendar-v1
+            regionId: reg-east
+            weekStart: '2026-12-14'
+            forecastUnits: 140
+            actualUnits: 152
+            absErrorUnits: 18
+            itemCount: 12
+            scoredAt: '2026-12-21T02:00:00Z'
+    SellerItemCoverChanged:
+      name: SellerItemCoverChanged
+      x-no-consumer-reason: Analytics-only fact (ADR 0021); published to the analytics topic for reporting and no context in the network consumes it (this context's own projector does not count as a consumer).
+      title: A seller's item changed its low-cover state
+      summary: The days-of-supply job assessed an item for the first time, or its low-cover state changed.
+      description: '`type` = `com.retailnetwork.partner.seller-inbound.seller.SellerItemCoverChanged`; subject and key = `sellerId`; stream `analytics`. A STATE-CHANGE fact (not "cover low"):
+        raised by the daily days-of-supply job (`COVER_ENABLED`, ADR 0021) on the first assessment of a (seller, item) and whenever `low` changes, so both the transition into low cover and the
+        recovery are on the topic and the low-cover share has its denominator. `low` is true when BOTH `coverBackDays` (stock over the trailing 28-day demand) and `coverForwardDays` (stock over the
+        forecast-scaled demand) are under `thresholdDays` (`LOW_COVER_DAYS`, default 28). `forwardBasis` is `FORECAST` when the forecast scaled the demand and `TRAILING_ONLY` when it did not
+        (no forecast row), in which case the two looks are equal. No PII, no money. Analytics only.'
+      contentType: application/cloudevents+json
+      tags:
+      - name: seller
+      payload:
+        $ref: '#/components/schemas/SellerItemCoverChangedEvent'
+      examples:
+      - name: sellerItemCoverChanged
+        summary: An item of seller-77 fell under four weeks of cover.
+        payload:
+          specversion: '1.0'
+          id: 3f6c2a9e-8b1d-4c7a-9e55-0d2f6b7a1cc4
+          source: /retailnetwork/seller-inbound
+          type: com.retailnetwork.partner.seller-inbound.seller.SellerItemCoverChanged
+          subject: seller-77
+          time: '2026-12-05T03:00:00Z'
+          datacontenttype: application/json
+          dataschema: urn:retailnetwork:seller-inbound:analytics:SellerItemCoverChanged:v1
+          data:
+            sellerId: seller-77
+            catalogItemId: item-004512
+            low: true
+            coverBackDays: 20
+            coverForwardDays: 9.33
+            forwardBasis: FORECAST
+            thresholdDays: 28
+            assessedAt: '2026-12-05T03:00:00Z'
+    InboundPlacementConfirmed:
+      name: InboundPlacementConfirmed
+      x-no-consumer-reason: Analytics-only fact (ADR 0023); published to the analytics topic for reporting and no context in the network consumes it (this context's own projector does not count as a consumer).
+      title: A seller confirmed a placement option of a DRAFT inbound plan
+      summary: The seller chose where the plan's stock lands, among the options it was offered.
+      description: '`type` = `com.retailnetwork.partner.seller-inbound.inboundplan.InboundPlacementConfirmed`; subject and key = `planId`; stream `analytics`. Raised by the placement confirmation
+        (`POST /inbound-plans/{planId}/placement-confirmation`, `PLACEMENT_OPTIONS_ENABLED`, ADR 0023), once per call. `kind` and `effortBand` describe the chosen option; `forecastCoverageBps` is omitted when no
+        item of the plan had placement advice; `offeredKinds` are the kinds offered at that moment (sorted); `rehomed` is true when the plan moved to another destination or option. It does NOT confirm the
+        plan: `InboundPlanConfirmed` still comes only from the plan confirmation. No PII, no money. Analytics only.'
+      contentType: application/cloudevents+json
+      tags:
+      - name: inboundplan
+      payload:
+        $ref: '#/components/schemas/InboundPlacementConfirmedEvent'
+      examples:
+      - name: inboundPlacementConfirmed
+        summary: The seller chose the optimized split of plan pln-0f3a91.
+        payload:
+          specversion: '1.0'
+          id: 5b0e6c1a-24d7-4f5e-9a35-7c1e3f4b8d12
+          source: /retailnetwork/seller-inbound
+          type: com.retailnetwork.partner.seller-inbound.inboundplan.InboundPlacementConfirmed
+          subject: pln-0f3a91
+          time: '2026-12-05T10:00:00Z'
+          datacontenttype: application/json
+          dataschema: urn:retailnetwork:seller-inbound:analytics:InboundPlacementConfirmed:v1
+          data:
+            planId: pln-0f3a91
+            sellerId: seller-77
+            optionId: OPTIMIZED_SPLIT:ixd-1
+            kind: OPTIMIZED_SPLIT
+            effortBand: MEDIUM
+            forecastCoverageBps: 8750
+            offeredKinds:
+            - CURRENT
+            - OPTIMIZED_SPLIT
+            basis: demand-heat-v1
+            rehomed: true
+            confirmedAt: '2026-12-05T10:00:00Z'
     PlacementPlanSuggested:
       name: PlacementPlanSuggested
       x-no-consumer-reason: Analytics only in v1 (ADR 0012); no context consumes it yet. Published to the events topic so an agreed consumer can subscribe without a breaking change.
@@ -358,6 +483,54 @@ components:
               regionDemandUnits: 140
               nodeAvailabilityUnits: 20
             createdAt: '2026-11-02T13:00:00Z'
+    FastAssortmentSuggested:
+      name: FastAssortmentSuggested
+      x-no-consumer-reason: Advisory in v1 (ADR 0020); the Vendor API surface for advice is a later wave, no context consumes it yet. Published to the events topic so an agreed consumer can subscribe without a breaking change.
+      title: The network recorded a fast assortment advisory for a node
+      summary: The network recorded the advised fast assortment of one node.
+      description: '`type` = `com.retailnetwork.partner.seller-inbound.fastassortmentplan.FastAssortmentSuggested`; subject and key = the plan id; stream `events`. Raised by ComputeFastAssortmentPlan.
+        An empty `items` array is legal: the region had no item with a known unit volume that fits. The event is the record of the advisory, not an instruction.'
+      contentType: application/cloudevents+json
+      tags:
+      - name: fastassortmentplan
+      payload:
+        $ref: '#/components/schemas/FastAssortmentSuggestedEvent'
+      examples:
+      - name: fastAssortmentSuggested
+        summary: A fast assortment of two items for one node.
+        payload:
+          specversion: '1.0'
+          id: 7a1c2e4b-3d5f-4a60-9b71-c8d9e0f1a2b3
+          source: /retailnetwork/seller-inbound
+          type: com.retailnetwork.partner.seller-inbound.fastassortmentplan.FastAssortmentSuggested
+          subject: fap-0f3a91
+          time: '2026-12-04T13:00:00Z'
+          datacontenttype: application/json
+          dataschema: urn:retailnetwork:seller-inbound:events:FastAssortmentSuggested:v1
+          data:
+            planId: fap-0f3a91
+            nodeId: node-0f3a91
+            regionId: reg-east
+            method: fast-assortment-v1
+            basis: demand-heat-v1
+            volumeDm3: 1000
+            coverDays: 7
+            items:
+            - rank: 1
+              catalogItemId: item-004512
+              coverUnits: 70
+              footprintDm3: 70
+              completedOrders: 1
+              score: 73
+            - rank: 2
+              catalogItemId: item-004513
+              coverUnits: 35
+              footprintDm3: 70
+              completedOrders: 1
+              score: 38
+            unknownVolumeItems: 3
+            spreadOrders: 1
+            createdAt: '2026-12-04T13:00:00Z'
     ListingAvailabilityChanged:
       name: ListingAvailabilityChanged
       title: A listing declared new availability
@@ -536,6 +709,79 @@ components:
             sellerId: seller-77
             nodeId: node-0f3a91
             shippedAt: '2026-10-24T13:00:00Z'
+    InboundShipmentArrivalOverdue:
+      name: InboundShipmentArrivalOverdue
+      x-no-consumer-reason: New exception fact (ADR 0025, phase RECEIVING added by ADR 0026); no context consumes it yet (candidate readers are exception-management and node-performance). Published to the events topic so an agreed consumer can subscribe without a breaking change.
+      title: The goods of a shipment were not received by when they were expected
+      summary: An in-transit shipment was not received by its expected arrival, or its receiving stopped short.
+      description: '`type` = `com.retailnetwork.partner.seller-inbound.inboundshipment.InboundShipmentArrivalOverdue`; subject and key = the aggregate root id; stream `events`. Raised by the overdue
+        sweep (FlagOverdueShipments) in one of two phases. `IN_TRANSIT` (ADR 0025), once per shipment: a `SHIPPED` shipment has no receipt strictly after `expectedBy` = `shippedAt` + `SHIPMENT_ARRIVAL_GRACE`
+        (default 120h; the model carries no estimated arrival); the shipment stays `SHIPPED`. `RECEIVING` (ADR 0026), once per stall: a `RECEIVING` shipment (a partial vendor receipt) made no receiving
+        progress strictly after `expectedBy` = `lastReceiptAt` + `SHIPMENT_RECEIPT_STALL_GRACE` (default 48h); the shipment stays `RECEIVING`, the next receipt that answers a manifest carton for the
+        first time clears the stall (a carton the manifest does not list is no progress: it neither clears a stall nor moves `lastReceiptAt`), closing clears it, and a new stall after that raises the fact again. `outstanding` is what the network still waits for. `detectedAt` is the sweep instant. Nothing is cancelled or
+        closed automatically; a later vendor receipt is accepted as before and `InboundShipmentReceived` carries nothing new. The three fields of ADR 0026 were added additively to v1: an event without `phase`
+        is an `IN_TRANSIT` one.'
+      contentType: application/cloudevents+json
+      tags:
+      - name: inboundshipment
+      payload:
+        $ref: '#/components/schemas/InboundShipmentArrivalOverdueEvent'
+      examples:
+      - name: inboundShipmentArrivalOverdue
+        summary: A shipment five days in transit without a receipt.
+        payload:
+          specversion: '1.0'
+          id: 7b1e4c2d-3f5a-4e6b-9c8d-2a1f0e3d4c5b
+          source: /retailnetwork/seller-inbound
+          type: com.retailnetwork.partner.seller-inbound.inboundshipment.InboundShipmentArrivalOverdue
+          subject: shp-0f3a91
+          time: '2026-10-29T13:15:00Z'
+          datacontenttype: application/json
+          dataschema: urn:retailnetwork:seller-inbound:events:InboundShipmentArrivalOverdue:v1
+          data:
+            shipmentId: shp-0f3a91
+            planId: pln-0f3a91
+            sellerId: seller-77
+            nodeId: node-0f3a91
+            shippedAt: '2026-10-24T13:00:00Z'
+            expectedBy: '2026-10-29T13:00:00Z'
+            detectedAt: '2026-10-29T13:15:00Z'
+            phase: IN_TRANSIT
+            outstanding:
+              openCartons: 2
+              lines:
+              - catalogItemId: item-0f3a91
+                gtin: '00614141000012'
+                expectedQtyEaches: 24
+                receivedQtyEaches: 0
+      - name: inboundShipmentReceiptStalled
+        summary: A partly received shipment whose receiving stopped two days ago.
+        payload:
+          specversion: '1.0'
+          id: 4d2c8e1a-6b3f-4a7e-8c9d-1e2f3a4b5c6d
+          source: /retailnetwork/seller-inbound
+          type: com.retailnetwork.partner.seller-inbound.inboundshipment.InboundShipmentArrivalOverdue
+          subject: shp-0f3a91
+          time: '2026-10-28T09:15:00Z'
+          datacontenttype: application/json
+          dataschema: urn:retailnetwork:seller-inbound:events:InboundShipmentArrivalOverdue:v1
+          data:
+            shipmentId: shp-0f3a91
+            planId: pln-0f3a91
+            sellerId: seller-77
+            nodeId: node-0f3a91
+            shippedAt: '2026-10-24T13:00:00Z'
+            expectedBy: '2026-10-28T09:00:00Z'
+            detectedAt: '2026-10-28T09:15:00Z'
+            phase: RECEIVING
+            lastReceiptAt: '2026-10-26T09:00:00Z'
+            outstanding:
+              openCartons: 1
+              lines:
+              - catalogItemId: item-0f3a91
+                gtin: '00614141000012'
+                expectedQtyEaches: 24
+                receivedQtyEaches: 12
     InboundShipmentReceived:
       name: InboundShipmentReceived
       title: The vendor's receipt closed the shipment
@@ -1159,6 +1405,79 @@ components:
               createdAt:
                 type: string
                 format: date-time
+    FastAssortmentSuggestedEvent:
+      allOf:
+      - $ref: '#/components/schemas/CloudEventEnvelope'
+      - type: object
+        properties:
+          data:
+            type: object
+            required:
+            - planId
+            - nodeId
+            - regionId
+            - method
+            - basis
+            - volumeDm3
+            - coverDays
+            - items
+            - unknownVolumeItems
+            - spreadOrders
+            - createdAt
+            properties:
+              planId:
+                type: string
+              nodeId:
+                type: string
+              regionId:
+                type: string
+              method:
+                type: string
+                description: The formula, fast-assortment-v1 (ADR 0020).
+              basis:
+                type: string
+                enum:
+                - demand-heat-v1
+                - demand-forecast-v1
+              volumeDm3:
+                type: integer
+                description: The fast assortment volume of the node at compute time, cubic decimetres.
+              coverDays:
+                type: integer
+              items:
+                type: array
+                description: Legal and possibly empty, in pick order.
+                items:
+                  type: object
+                  required:
+                  - rank
+                  - catalogItemId
+                  - coverUnits
+                  - footprintDm3
+                  - completedOrders
+                  - score
+                  properties:
+                    rank:
+                      type: integer
+                    catalogItemId:
+                      type: string
+                    coverUnits:
+                      type: integer
+                    footprintDm3:
+                      type: integer
+                    completedOrders:
+                      type: integer
+                    score:
+                      type: integer
+              unknownVolumeItems:
+                type: integer
+                description: Region items left out because no unit volume is known.
+              spreadOrders:
+                type: integer
+                description: Orders skipped because they were released outside the node's region.
+              createdAt:
+                type: string
+                format: date-time
     PlacementSuggestion:
       type: object
       required:
@@ -1207,6 +1526,9 @@ components:
               asOf:
                 type: string
                 format: date-time
+              ownerRef:
+                type: string
+                description: The owning seller (sellerId); omitted for operator stock. ADR 0021 keeps the stock of a KNOWN seller per (seller, item, node) for the days-of-supply signal; the placement view keys its rows on (item, node, owner) (ADR 0022).
     FulfillmentReleasedToNodeIn:
       allOf:
       - $ref: '#/components/schemas/CloudEventEnvelope'
@@ -1226,10 +1548,24 @@ components:
                 type: integer
               orderId:
                 type: string
+                description: The customer order of a plain release. Optional for this context; ADR 0020 keeps it per line as the co-occurrence fact of the fast assortment advisory (a value that is not a valid id is dropped, the demand still counts).
               groupNo:
                 type: integer
               nodeId:
                 type: string
+              members:
+                type: array
+                description: On a merged release, the orders it merges; the order of a line is its member's `orderId` (ADR 0020).
+                items:
+                  type: object
+                  required:
+                  - assignmentId
+                  - orderId
+                  properties:
+                    assignmentId:
+                      type: string
+                    orderId:
+                      type: string
               lines:
                 type: array
                 items:
@@ -1244,6 +1580,12 @@ components:
                       type: string
                     quantity:
                       type: integer
+                    assignmentId:
+                      type: string
+                      description: On a merged release, the member the line belongs to.
+                    ownerRef:
+                      type: string
+                      description: The seller whose stock the line takes; omitted when operator-owned. ADR 0021 keeps it as the seller's demand for the days-of-supply signal (a value that is not a valid owner reference is dropped, the demand still counts).
     FulfillmentCancelledIn:
       allOf:
       - $ref: '#/components/schemas/CloudEventEnvelope'
@@ -1263,6 +1605,149 @@ components:
                 type: integer
               reason:
                 type: string
+    InboundPlacementConfirmedEvent:
+      allOf:
+      - $ref: '#/components/schemas/CloudEventEnvelope'
+      - type: object
+        properties:
+          data:
+            type: object
+            required:
+            - planId
+            - sellerId
+            - optionId
+            - kind
+            - effortBand
+            - offeredKinds
+            - basis
+            - rehomed
+            - confirmedAt
+            properties:
+              planId:
+                type: string
+              sellerId:
+                type: string
+              optionId:
+                type: string
+              kind:
+                type: string
+                enum:
+                - CURRENT
+                - BEST_SINGLE
+                - OPTIMIZED_SPLIT
+              effortBand:
+                type: string
+                enum:
+                - LOW
+                - MEDIUM
+                - HIGH
+              forecastCoverageBps:
+                type: integer
+                minimum: 0
+                maximum: 10000
+                description: Omitted when no item of the plan had placement advice.
+              offeredKinds:
+                type: array
+                items:
+                  type: string
+                  enum:
+                  - CURRENT
+                  - BEST_SINGLE
+                  - OPTIMIZED_SPLIT
+              basis:
+                type: string
+                enum:
+                - demand-heat-v1
+                - demand-forecast-v1
+              rehomed:
+                type: boolean
+              confirmedAt:
+                type: string
+                format: date-time
+    SellerItemCoverChangedEvent:
+      allOf:
+      - $ref: '#/components/schemas/CloudEventEnvelope'
+      - type: object
+        properties:
+          data:
+            type: object
+            required:
+            - sellerId
+            - catalogItemId
+            - low
+            - coverBackDays
+            - coverForwardDays
+            - forwardBasis
+            - thresholdDays
+            - assessedAt
+            properties:
+              sellerId:
+                type: string
+              catalogItemId:
+                type: string
+              low:
+                type: boolean
+                description: True when both looks are under `thresholdDays`.
+              coverBackDays:
+                type: number
+                minimum: 0
+                description: The seller's stock over its trailing 28-day daily demand, two decimals.
+              coverForwardDays:
+                type: number
+                minimum: 0
+                description: The stock over the forecast-scaled daily demand, two decimals; equals `coverBackDays` when `forwardBasis` is `TRAILING_ONLY`.
+              forwardBasis:
+                type: string
+                enum:
+                - FORECAST
+                - TRAILING_ONLY
+              thresholdDays:
+                type: integer
+                minimum: 1
+              assessedAt:
+                type: string
+                format: date-time
+    DemandForecastScoredEvent:
+      allOf:
+      - $ref: '#/components/schemas/CloudEventEnvelope'
+      - type: object
+        properties:
+          data:
+            type: object
+            required:
+            - method
+            - regionId
+            - weekStart
+            - forecastUnits
+            - actualUnits
+            - absErrorUnits
+            - itemCount
+            - scoredAt
+            properties:
+              method:
+                type: string
+                description: The forecast method (`seasonal-calendar-v1`, ADR 0019).
+              regionId:
+                type: string
+              weekStart:
+                type: string
+                format: date
+                description: The Monday (UTC) of the scored ISO week.
+              forecastUnits:
+                type: integer
+                minimum: 0
+              actualUnits:
+                type: integer
+                minimum: 0
+              absErrorUnits:
+                type: integer
+                minimum: 0
+              itemCount:
+                type: integer
+                minimum: 0
+              scoredAt:
+                type: string
+                format: date-time
     InboundPlanConfirmedEvent:
       allOf:
       - $ref: '#/components/schemas/CloudEventEnvelope'
@@ -1370,6 +1855,84 @@ components:
               shippedAt:
                 type: string
                 format: date-time
+    InboundShipmentArrivalOverdueEvent:
+      allOf:
+      - $ref: '#/components/schemas/CloudEventEnvelope'
+      - type: object
+        properties:
+          data:
+            type: object
+            required:
+            - shipmentId
+            - planId
+            - sellerId
+            - nodeId
+            - shippedAt
+            - expectedBy
+            - detectedAt
+            properties:
+              shipmentId:
+                type: string
+              planId:
+                type: string
+              sellerId:
+                type: string
+              nodeId:
+                type: string
+                description: The destination node of the shipment.
+              shippedAt:
+                type: string
+                format: date-time
+              expectedBy:
+                type: string
+                format: date-time
+                description: shippedAt + SHIPMENT_ARRIVAL_GRACE in phase IN_TRANSIT; lastReceiptAt + SHIPMENT_RECEIPT_STALL_GRACE in phase RECEIVING.
+              detectedAt:
+                type: string
+                format: date-time
+              phase:
+                type: string
+                enum:
+                - IN_TRANSIT
+                - RECEIVING
+                description: Which part of the arrival is overdue (ADR 0026). Always sent since ADR 0026; an event without it is IN_TRANSIT.
+              lastReceiptAt:
+                type: string
+                format: date-time
+                description: Phase RECEIVING only (omitted otherwise) - when receiving of the shipment last made progress (a manifest carton answered for the first time; a carton the manifest does not list is no progress).
+              outstanding:
+                type: object
+                description: What the network still waits for (ADR 0026). Always sent since ADR 0026.
+                required:
+                - openCartons
+                - lines
+                properties:
+                  openCartons:
+                    type: integer
+                    minimum: 0
+                    description: Manifest cartons without a vendor answer yet.
+                  lines:
+                    type: array
+                    description: Every manifest line (catalogItemId, gtin) not received in full, sorted by gtin then catalogItemId; received counts only the cartons answered RECEIVED (the vendor's count where it counted, else the manifest).
+                    items:
+                      type: object
+                      required:
+                      - catalogItemId
+                      - gtin
+                      - expectedQtyEaches
+                      - receivedQtyEaches
+                      properties:
+                        catalogItemId:
+                          type: string
+                        gtin:
+                          type: string
+                          description: The manifest GTIN (14 digits).
+                        expectedQtyEaches:
+                          type: integer
+                          minimum: 1
+                        receivedQtyEaches:
+                          type: integer
+                          minimum: 0
     InboundShipmentReceivedEvent:
       allOf:
       - $ref: '#/components/schemas/CloudEventEnvelope'
@@ -1501,6 +2064,9 @@ components:
                 type: string
               nodeType:
                 type: string
+              subtype:
+                type: string
+                description: node-topology's optional FULFILLMENT_CENTER subtype (ADR 0024). Kept as sent; only `RESERVE` is acted on (the node is never a placement target), an unknown value is ignored.
     NodeOperationalProfileDeclaredIn:
       allOf:
       - $ref: '#/components/schemas/CloudEventEnvelope'
@@ -1518,6 +2084,10 @@ components:
                 type: integer
               inbound:
                 $ref: '#/components/schemas/InboundLimits'
+              fastAssortmentVolumeDm3:
+                type: integer
+                minimum: 1
+                description: Optional and additive (ADR 0020; node-topology does not publish it yet). The volume the node holds for its curated fast assortment, cubic decimetres; absent = the node is not a fast node.
     NodeActivatedIn:
       allOf:
       - $ref: '#/components/schemas/CloudEventEnvelope'

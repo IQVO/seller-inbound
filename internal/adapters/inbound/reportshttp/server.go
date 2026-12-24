@@ -66,8 +66,22 @@ func NewRouter(s *Server, logger *slog.Logger, serviceName string) http.Handler 
 	}
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
-	r.Use(otelchi.Middleware(serviceName, otelchi.WithChiRoutes(r)))
-	r.Use(otelchimetric.NewServerRequestDuration(otelchimetric.NewBaseConfig(serviceName)))
+	// Probe endpoints (/healthz) fire every few seconds per pod; excluding them
+	// from otelchi spans and the otelchimetric RED histogram keeps dashboards and
+	// traces free of health-check noise.
+	r.Use(otelchi.Middleware(serviceName, otelchi.WithChiRoutes(r),
+		otelchi.WithFilter(func(r *http.Request) bool { return r.URL.Path != "/healthz" })))
+	requestDuration := otelchimetric.NewServerRequestDuration(otelchimetric.NewBaseConfig(serviceName))
+	r.Use(func(next http.Handler) http.Handler {
+		instrumented := requestDuration(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if req.URL.Path == "/healthz" {
+				next.ServeHTTP(w, req)
+				return
+			}
+			instrumented.ServeHTTP(w, req)
+		})
+	})
 	r.Use(requestlog.RequestLogger(logger))
 	r.Use(middleware.Recoverer)
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
@@ -77,6 +91,7 @@ func NewRouter(s *Server, logger *slog.Logger, serviceName string) http.Handler 
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { writeJSON(w, http.StatusOK, statusBody{Status: "ok"}) })
 	r.Get("/readyz", s.handleReadyz)
 	r.Get("/reports/seller-inbound-performance", s.handleSellerInboundPerformance)
+	r.Get("/reports/forecast-accuracy", s.handleForecastAccuracy)
 	r.Get("/reports/freshness", s.handleFreshness)
 	return r
 }
@@ -128,7 +143,18 @@ func (s *Server) handleSellerInboundPerformance(w http.ResponseWriter, r *http.R
 		writeInternal(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, performanceBody(rg, report.PerformanceDays(counts, items, latencies)))
+	covers, err := s.Reader.CoverDays(r.Context(), rg)
+	if err != nil {
+		writeInternal(w, r, err)
+		return
+	}
+	choices, err := s.Reader.ChoiceDays(r.Context(), rg)
+	if err != nil {
+		writeInternal(w, r, err)
+		return
+	}
+	days := report.WithChoices(report.WithCover(report.PerformanceDays(counts, items, latencies), covers), choices)
+	writeJSON(w, http.StatusOK, performanceBody(rg, days))
 }
 
 func (s *Server) handleFreshness(w http.ResponseWriter, r *http.Request) {

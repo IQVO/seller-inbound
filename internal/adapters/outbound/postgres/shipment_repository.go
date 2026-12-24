@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/claudioed/seller-inbound/internal/application/ports"
+	"github.com/claudioed/seller-inbound/internal/application/views"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundplan"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundshipment"
 )
@@ -87,15 +88,17 @@ func decodeCartons(raw []byte) ([]inboundshipment.Carton, error) {
 	return out, nil
 }
 
-const shipmentColumns = `shipment_id, plan_id, seller_id, node_id, state, cartons, unexpected, discrepant, created_at, labelled_at, shipped_at, received_at, version`
+const shipmentColumns = `shipment_id, plan_id, seller_id, node_id, state, cartons, unexpected, discrepant, created_at, labelled_at, shipped_at, received_at, version, arrival_overdue_at, last_receipt_at, receipt_stalled_at`
 
 func scanShipment(row pgx.Row) (*inboundshipment.Shipment, error) {
 	var (
-		s                           inboundshipment.Snapshot
-		cartons, unexpected         []byte
-		labelled, shipped, received *time.Time
+		s                             inboundshipment.Snapshot
+		cartons, unexpected           []byte
+		labelled, shipped, received   *time.Time
+		overdue, lastReceipt, stalled *time.Time
 	)
-	err := row.Scan(&s.ID, &s.PlanID, &s.SellerID, &s.NodeID, &s.State, &cartons, &unexpected, &s.Discrepant, &s.CreatedAt, &labelled, &shipped, &received, &s.Version)
+	err := row.Scan(&s.ID, &s.PlanID, &s.SellerID, &s.NodeID, &s.State, &cartons, &unexpected, &s.Discrepant, &s.CreatedAt, &labelled, &shipped, &received, &s.Version, &overdue,
+		&lastReceipt, &stalled)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ports.ErrNotFound
 	}
@@ -109,6 +112,7 @@ func scanShipment(row pgx.Row) (*inboundshipment.Shipment, error) {
 		return nil, fmt.Errorf("decode shipment %s unexpected: %w", s.ID, err)
 	}
 	s.LabelledAt, s.ShippedAt, s.ReceivedAt = zeroIfNil(labelled), zeroIfNil(shipped), zeroIfNil(received)
+	s.ArrivalOverdueAt, s.LastReceiptAt, s.ReceiptStalledAt = zeroIfNil(overdue), zeroIfNil(lastReceipt), zeroIfNil(stalled)
 	return inboundshipment.Restore(s)
 }
 
@@ -135,6 +139,65 @@ func (r *ShipmentRepo) ListByPlan(ctx context.Context, planID inboundplan.ID) ([
 	return out, rows.Err()
 }
 
+// ListOverdueCandidates is the keyset page of the overdue sweep (ADR 0025),
+// served by the partial index inbound_shipments_overdue_candidates.
+func (r *ShipmentRepo) ListOverdueCandidates(ctx context.Context, shippedBefore time.Time, after views.OverdueCandidate, limit int) ([]views.OverdueCandidate, error) {
+	return r.candidates(ctx, `
+		SELECT shipment_id, shipped_at FROM inbound_shipments
+		WHERE state = 'SHIPPED' AND arrival_overdue_at IS NULL AND shipped_at < $1
+		  AND ($2::text = '' OR (shipped_at, shipment_id) > ($3, $2::text))
+		ORDER BY shipped_at, shipment_id LIMIT $4`, shippedBefore, after, limit)
+}
+
+// ListStalledReceiptCandidates is the stalled receipt page of the overdue
+// sweep (ADR 0026), served by the partial index
+// inbound_shipments_stalled_receipt_candidates.
+func (r *ShipmentRepo) ListStalledReceiptCandidates(ctx context.Context, lastReceiptBefore time.Time, after views.OverdueCandidate, limit int) ([]views.OverdueCandidate, error) {
+	return r.candidates(ctx, `
+		SELECT shipment_id, last_receipt_at FROM inbound_shipments
+		WHERE state = 'RECEIVING' AND receipt_stalled_at IS NULL AND last_receipt_at < $1
+		  AND ($2::text = '' OR (last_receipt_at, shipment_id) > ($3, $2::text))
+		ORDER BY last_receipt_at, shipment_id LIMIT $4`, lastReceiptBefore, after, limit)
+}
+
+// StartReceiptClocks is the bounded clock start of untimed RECEIVING rows
+// (ADR 0026), served by the partial index inbound_shipments_untimed_receiving.
+// The row is re-checked under its lock, so a concurrent write that set the
+// clock wins.
+func (r *ShipmentRepo) StartReceiptClocks(ctx context.Context, at time.Time, limit int) (int, error) {
+	tag, err := queryFor(ctx, r.pool).Exec(ctx, `
+		WITH batch AS MATERIALIZED (
+			SELECT shipment_id FROM inbound_shipments
+			WHERE state = 'RECEIVING' AND last_receipt_at IS NULL
+			ORDER BY shipment_id LIMIT $2 FOR UPDATE SKIP LOCKED)
+		UPDATE inbound_shipments s SET last_receipt_at = $1 FROM batch
+		WHERE s.shipment_id = batch.shipment_id AND s.state = 'RECEIVING' AND s.last_receipt_at IS NULL`, at, limit)
+	if err != nil {
+		return 0, err
+	}
+	return int(tag.RowsAffected()), nil
+}
+
+// candidates runs one keyset page query: $1 the bound, $2/$3 the cursor, $4
+// the limit; each row is (shipment_id, the instant the grace runs from).
+func (r *ShipmentRepo) candidates(ctx context.Context, sql string, before time.Time, after views.OverdueCandidate, limit int) ([]views.OverdueCandidate, error) {
+	rows, err := queryFor(ctx, r.pool).Query(ctx, sql, before, after.ShipmentID, after.Since, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []views.OverdueCandidate
+	for rows.Next() {
+		var c views.OverdueCandidate
+		if err := rows.Scan(&c.ShipmentID, &c.Since); err != nil {
+			return nil, err
+		}
+		c.Since = c.Since.UTC()
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
 // Save registers the carton SSCCs network-wide, then persists the shipment under
 // the optimistic-concurrency rule. A registry row held by ANOTHER shipment makes
 // the statement insert fewer rows than there are SSCCs: nothing is written and
@@ -155,15 +218,18 @@ func (r *ShipmentRepo) Save(ctx context.Context, sh *inboundshipment.Shipment) e
 	}
 	if s.Version == 1 {
 		_, err := q.Exec(ctx, `
-			INSERT INTO inbound_shipments (`+shipmentColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+			INSERT INTO inbound_shipments (`+shipmentColumns+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
 			string(s.ID), s.PlanID, s.SellerID, s.NodeID, string(s.State), cartons, unexpected, s.Discrepant, s.CreatedAt,
-			nullTime(s.LabelledAt), nullTime(s.ShippedAt), nullTime(s.ReceivedAt), s.Version)
+			nullTime(s.LabelledAt), nullTime(s.ShippedAt), nullTime(s.ReceivedAt), s.Version, nullTime(s.ArrivalOverdueAt),
+			nullTime(s.LastReceiptAt), nullTime(s.ReceiptStalledAt))
 		return saveErr(err)
 	}
 	tag, err := q.Exec(ctx, `
-		UPDATE inbound_shipments SET state = $2, cartons = $3, unexpected = $4, discrepant = $5, labelled_at = $6, shipped_at = $7, received_at = $8, version = $9
+		UPDATE inbound_shipments SET state = $2, cartons = $3, unexpected = $4, discrepant = $5, labelled_at = $6, shipped_at = $7, received_at = $8, version = $9, arrival_overdue_at = $11,
+		    last_receipt_at = $12, receipt_stalled_at = $13
 		WHERE shipment_id = $1 AND version = $10`,
-		string(s.ID), string(s.State), cartons, unexpected, s.Discrepant, nullTime(s.LabelledAt), nullTime(s.ShippedAt), nullTime(s.ReceivedAt), s.Version, s.Version-1)
+		string(s.ID), string(s.State), cartons, unexpected, s.Discrepant, nullTime(s.LabelledAt), nullTime(s.ShippedAt), nullTime(s.ReceivedAt), s.Version, s.Version-1, nullTime(s.ArrivalOverdueAt),
+		nullTime(s.LastReceiptAt), nullTime(s.ReceiptStalledAt))
 	return updated(tag, err)
 }
 

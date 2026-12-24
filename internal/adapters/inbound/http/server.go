@@ -52,8 +52,22 @@ func NewRouter(s *Server, logger *slog.Logger, serviceName string) http.Handler 
 	}
 	r := chi.NewRouter()
 	r.Use(middleware.RequestID)
-	r.Use(otelchi.Middleware(serviceName, otelchi.WithChiRoutes(r)))
-	r.Use(otelchimetric.NewServerRequestDuration(otelchimetric.NewBaseConfig(serviceName)))
+	// Probe endpoints (/healthz) fire every few seconds per pod; excluding them
+	// from otelchi spans and the otelchimetric RED histogram keeps dashboards and
+	// traces free of health-check noise.
+	r.Use(otelchi.Middleware(serviceName, otelchi.WithChiRoutes(r),
+		otelchi.WithFilter(func(r *http.Request) bool { return r.URL.Path != "/healthz" })))
+	requestDuration := otelchimetric.NewServerRequestDuration(otelchimetric.NewBaseConfig(serviceName))
+	r.Use(func(next http.Handler) http.Handler {
+		instrumented := requestDuration(next)
+		return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+			if req.URL.Path == "/healthz" {
+				next.ServeHTTP(w, req)
+				return
+			}
+			instrumented.ServeHTTP(w, req)
+		})
+	})
 	r.Use(requestlog.RequestLogger(logger))
 	r.Use(middleware.Recoverer)
 	// A NUL (U+0000) in the path, the query or a body is a uniform client
@@ -80,6 +94,8 @@ func NewRouter(s *Server, logger *slog.Logger, serviceName string) http.Handler 
 	r.Method(http.MethodPost, "/inbound-plans/{planId}/confirmations", write(s.handleConfirmPlan))
 	r.Method(http.MethodPost, "/inbound-plans/{planId}/cancellations", write(s.handleCancelPlan))
 	r.Get("/inbound-plans/{planId}", s.handleGetPlan)
+	r.Get("/inbound-plans/{planId}/placement-options", s.handleGetPlacementOptions)
+	r.Method(http.MethodPost, "/inbound-plans/{planId}/placement-confirmation", write(s.handleChoosePlacement))
 	r.Method(http.MethodPost, "/inbound-plans/{planId}/shipments", write(s.handleCreateShipment))
 	r.Method(http.MethodPost, "/inbound-shipments/{shipmentId}/cartons", write(s.handleAddCarton))
 	r.Method(http.MethodPost, "/inbound-shipments/{shipmentId}/labels", write(s.handleLabelShipment))
@@ -88,6 +104,14 @@ func NewRouter(s *Server, logger *slog.Logger, serviceName string) http.Handler 
 	r.Get("/placement-plans", s.handleListPlacementPlans)
 	r.Get("/placement-plans/{planId}", s.handleGetPlacementPlan)
 	r.Method(http.MethodPost, "/placement-plans/{planId}/acceptances", write(s.handleAcceptPlacementPlan))
+	r.Method(http.MethodPost, "/demand-calendar-entries", write(s.handleCreateCalendarEntry))
+	r.Get("/demand-calendar-entries", s.handleListCalendarEntries)
+	r.Method(http.MethodPost, "/demand-calendar-entries/{entryId}/retirements", write(s.handleRetireCalendarEntry))
+	r.Get("/demand-forecasts", s.handleListDemandForecasts)
+	r.Method(http.MethodPost, "/fast-assortment-plans", write(s.handleComputeFastAssortmentPlan))
+	r.Get("/fast-assortment-plans", s.handleListFastAssortmentPlans)
+	r.Get("/fast-assortment-plans/{planId}", s.handleGetFastAssortmentPlan)
+	r.Get("/fast-assortment-plans/{planId}/coverage", s.handleFastAssortmentCoverage)
 	r.Get("/inbound-shipments/{shipmentId}/labels", s.handleGetLabels)
 	r.Get("/inbound-shipments/{shipmentId}", s.handleGetShipment)
 	return r

@@ -168,9 +168,9 @@ func (r *PlanRepo) Get(ctx context.Context, id inboundplan.ID) (*inboundplan.Pla
 	return inboundplan.Restore(s)
 }
 
-// Save persists the plan under the optimistic-concurrency rule. The placement
-// facts of ADR 0015 are immutable after create, so the update path carries
-// only the lifecycle columns.
+// Save persists the plan under the optimistic-concurrency rule. The update path
+// carries the lifecycle columns and, since ADR 0023 (a DRAFT plan may be
+// re-homed), the destination and the placement facts of ADR 0015.
 func (r *PlanRepo) Save(ctx context.Context, p *inboundplan.Plan) error {
 	s := p.Snapshot()
 	lines := make([]lineJSON, len(s.Lines))
@@ -201,9 +201,12 @@ func (r *PlanRepo) Save(ctx context.Context, p *inboundplan.Plan) error {
 		return saveErr(err)
 	}
 	tag, err := q.Exec(ctx, `
-		UPDATE inbound_plans SET state = $2, confirmed_at = $3, cancelled_at = $4, version = $5
+		UPDATE inbound_plans SET state = $2, confirmed_at = $3, cancelled_at = $4, version = $5,
+			destination_node_id = $7, placement_option = $8, redistribution = $9, split_limit_known = $10,
+			placement_fee_basis = $11, capacity_enforced = $12
 		WHERE plan_id = $1 AND version = $6`,
-		string(s.ID), string(s.State), nullTime(s.ConfirmedAt), nullTime(s.CancelledAt), s.Version, s.Version-1)
+		string(s.ID), string(s.State), nullTime(s.ConfirmedAt), nullTime(s.CancelledAt), s.Version, s.Version-1,
+		s.DestinationID, string(s.PlacementOption), redistribution, s.SplitLimitKnown, feeBasis, s.CapacityEnforced)
 	return updated(tag, err)
 }
 

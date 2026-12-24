@@ -216,3 +216,15 @@ func fixtureSnapshot() Snapshot {
 		WindowDays: in.WindowDays, Basis: Basis, Suggestions: in.Suggestions, State: Suggested,
 		CreatedAt: now(), Version: 1}
 }
+
+func TestComputeRecordsTheBasisItWasGiven(t *testing.T) {
+	in := fixture()
+	if p, _, err := Compute(in, now()); err != nil || p.Basis() != Basis {
+		t.Fatalf("no basis means demand-heat-v1: %v %v", p, err)
+	}
+	in.Basis = BasisForecast
+	p, evs, err := Compute(in, now())
+	if err != nil || p.Basis() != BasisForecast || evs[0].(PlacementPlanSuggested).Basis != BasisForecast {
+		t.Fatalf("basis = %v %v", p, err)
+	}
+}

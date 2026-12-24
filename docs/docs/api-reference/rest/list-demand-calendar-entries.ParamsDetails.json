@@ -1,0 +1,1 @@
+{"parameters":[{"name":"regionId","in":"query","required":false,"schema":{"type":"string"}},{"name":"state","in":"query","required":false,"schema":{"type":"string","enum":["ACTIVE","RETIRED"]}}]}

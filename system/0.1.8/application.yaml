@@ -1,0 +1,36 @@
+# seller-inbound 0.1.8 (v0.1.8, ad1872b) - System Assets & Interaction Standard v0.4
+apiVersion: warehouse/application/v1
+application:
+  id: seller-inbound
+  name: Seller Inbound
+  kind: bounded-context
+  version: 0.1.8
+  description: Seller Inbound - the seller-facing front door for stock coming into the retail network
+    (SellerAccount, InboundPlan, InboundShipment with SSCC-labelled cartons); publishes events on retailnetwork.seller-inbound.events
+  repository: https://github.com/IQVO/seller-inbound
+  owners:
+  - claudioed
+  lifecycle: production
+subdomain:
+  id: retail-network
+  name: Retail Network
+  summary: 'The retail fulfillment network: a separate organization owning the customer, the catalogue,
+    the delivery promise, order sourcing and the parcel network.'
+boundedContext:
+  id: seller-inbound
+  name: Seller Inbound
+  classification: Supporting
+  tier: Retail Network, partner tier
+  purpose: 'The seller-facing front door for stock coming into the network: sellers are onboarded and
+    held to a compliance tier, inbound plans are confirmed, and shipments are labelled, shipped and received
+    with discrepancies recorded. Quantities are always eaches; seller-lifecycle and plan facts go to the
+    analytics stream only (G41-54).'
+  publishes:
+  - retailnetwork.seller-inbound.analytics
+  - retailnetwork.seller-inbound.events
+tags:
+- seller
+- inbound-plan
+- inbound-shipment
+assets: system-assets.yaml
+interactions: interactions.yaml

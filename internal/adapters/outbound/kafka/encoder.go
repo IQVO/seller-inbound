@@ -8,6 +8,9 @@ import (
 
 	"github.com/claudioed/seller-inbound/internal/adapters/kafka/cloudevents"
 	"github.com/claudioed/seller-inbound/internal/application/outbox"
+	"github.com/claudioed/seller-inbound/internal/domain/cover"
+	"github.com/claudioed/seller-inbound/internal/domain/fastassortment"
+	"github.com/claudioed/seller-inbound/internal/domain/forecast"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundplan"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundshipment"
 	"github.com/claudioed/seller-inbound/internal/domain/placementplan"
@@ -116,14 +119,6 @@ type labelledData struct {
 	LabelledAt string       `json:"labelledAt"`
 }
 
-type shippedData struct {
-	ShipmentID string `json:"shipmentId"`
-	PlanID     string `json:"planId"`
-	SellerID   string `json:"sellerId"`
-	NodeID     string `json:"nodeId"`
-	ShippedAt  string `json:"shippedAt"`
-}
-
 type receivedCartonData struct {
 	SSCC   string `json:"sscc"`
 	Status string `json:"status"`
@@ -225,10 +220,13 @@ func (e *Encoder) Encode(events ...shared.Event) ([]outbox.Message, error) {
 // an agreed consumer can subscribe later without a topic change.
 // SellerSuspended and SellerReinstated are integration facts for
 // offer-availability (ADR 0013) and leave ONLY through the events topic.
+// InboundShipmentArrivalOverdue is an exception fact for the network (ADR 0025)
+// and goes to the events topic too.
 func streamFor(ev shared.Event) (stream, topic string) {
 	switch ev.(type) {
 	case inboundshipment.InboundShipmentLabelled, inboundshipment.InboundShipmentShipped, inboundshipment.InboundShipmentReceived,
-		placementplan.PlacementPlanSuggested, seller.SellerSuspended, seller.SellerReinstated:
+		inboundshipment.InboundShipmentArrivalOverdue,
+		placementplan.PlacementPlanSuggested, fastassortment.FastAssortmentSuggested, seller.SellerSuspended, seller.SellerReinstated:
 		return cloudevents.StreamEvents, TopicEvents
 	default:
 		return cloudevents.StreamAnalytics, TopicAnalytics
@@ -271,6 +269,14 @@ func payloadFor(ev shared.Event) (any, error) {
 		return planPayload(e), nil
 	case placementplan.PlacementPlanSuggested:
 		return placementPayload(e), nil
+	case forecast.DemandForecastScored:
+		return forecastPayload(e), nil
+	case fastassortment.FastAssortmentSuggested:
+		return fastAssortmentPayload(e), nil
+	case cover.SellerItemCoverChanged:
+		return coverPayload(e), nil
+	case inboundplan.InboundPlacementConfirmed:
+		return placementConfirmedPayload(e), nil
 	default:
 		return shipmentPayload(ev)
 	}
@@ -323,9 +329,11 @@ func shipmentPayload(ev shared.Event) (any, error) {
 	case inboundshipment.InboundShipmentLabelled:
 		return labelledPayload(e), nil
 	case inboundshipment.InboundShipmentShipped:
-		return shippedData{ShipmentID: string(e.ShipmentID), PlanID: e.PlanID, SellerID: e.SellerID, NodeID: e.NodeID, ShippedAt: ts(e.At)}, nil
+		return shippedPayload(e), nil
 	case inboundshipment.InboundShipmentReceived:
 		return receivedPayload(e), nil
+	case inboundshipment.InboundShipmentArrivalOverdue:
+		return arrivalOverduePayload(e), nil
 	case inboundshipment.InboundDiscrepancyRecorded:
 		return discrepancyData{ShipmentID: string(e.ShipmentID), SellerID: e.SellerID, NodeID: e.NodeID, SSCC: e.SSCC, Kind: e.Kind,
 			Expected: e.Expected, Actual: e.Actual, RecordedAt: ts(e.At)}, nil

@@ -91,7 +91,7 @@ func TestAnalyticsConsumerProjectsTheThreeTypes(t *testing.T) {
 			map[string]any{"planId": "plp-1", "sellerId": "seller-1", "catalogItemId": "item-1", "basis": "demand-heat-v1", "createdAt": businessRFC, "suggestions": []any{}}),
 			report.Event{Kind: report.KindPlacementPlanSuggested, SubjectID: "plp-1", SellerID: "seller-1", CatalogItemID: "item-1"}},
 		{"InboundShipmentReceived", receiptEvent(t, "shp-1", receiptData()),
-			report.Event{Kind: report.KindInboundShipmentReceived, SubjectID: "shp-1", SellerID: "seller-1", Lines: []report.ReceivedLine{
+			report.Event{Kind: report.KindInboundShipmentReceived, SubjectID: "shp-1", SellerID: "seller-1", NodeID: "node-1", Lines: []report.ReceivedLine{
 				{GTIN: "00614141000012", CatalogItemID: "item-1", QtyEaches: 12}, {GTIN: "00614141000036", QtyEaches: 3}}}},
 	}
 	for _, c := range cases {
@@ -253,3 +253,17 @@ func (w *runDLQ) WriteMessages(_ context.Context, msgs ...kafkago.Message) error
 }
 
 func (w *runDLQ) Close() error { return nil }
+
+// FastAssortmentSuggested (ADR 0020) is acknowledged: committed past, neither
+// projected nor dead-lettered, because no report needs it.
+func TestAnalyticsConsumerAcknowledgesFastAssortmentSuggested(t *testing.T) {
+	msg := ownEvent(t, entityFastAssortment, "FastAssortmentSuggested", cloudevents.StreamEvents, "fap-1",
+		map[string]any{"planId": "fap-1", "nodeId": "fc-a", "createdAt": businessRFC})
+	p, dlq := &fakeProjection{}, &runDLQ{}
+	if err := analyticsConsumer(p, dlq, nil).HandleMessage(context.Background(), kafkago.Message{Topic: OwnEventsTopic, Value: msg}); err != nil {
+		t.Fatal(err)
+	}
+	if len(p.events) != 0 || len(dlq.msgs) != 0 {
+		t.Fatalf("applied=%d dlq=%d, want both 0", len(p.events), len(dlq.msgs))
+	}
+}

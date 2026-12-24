@@ -30,6 +30,13 @@ type performanceDayBody struct {
 	AdvisoryToReceiptSamples    int                `json:"advisory_to_receipt_samples"`
 	AdvisoryToReceiptP50Seconds *float64           `json:"advisory_to_receipt_p50_seconds"`
 	AdvisoryToReceiptP95Seconds *float64           `json:"advisory_to_receipt_p95_seconds"`
+	AssessedItems               int                `json:"assessed_items"`
+	LowCoverItems               int                `json:"low_cover_items"`
+	LowCoverShare               *float64           `json:"low_cover_share"`
+	PlacementChoices            int                `json:"placement_choices"`
+	OptimizedSplitChoices       int                `json:"optimized_split_choices"`
+	OptimizedSplitShare         *float64           `json:"optimized_split_share"`
+	MeanForecastCoverageBps     *float64           `json:"mean_forecast_coverage_bps"`
 }
 
 type performanceReportBody struct {
@@ -49,6 +56,9 @@ func performanceBody(rg report.Range, rows []report.PerformanceRow) performanceR
 			Day: report.FormatDay(r.Day), InboundPlansConfirmed: r.PlansConfirmed, PlacementAdvisoriesIssued: r.AdvisoriesIssued,
 			ShipmentsReceived: r.ShipmentsReceived, ReceivedEaches: r.ReceivedEaches, ReceivedItemCount: r.ReceivedItemCount, ReceivedByItem: items,
 			AdvisoryToReceiptSamples: r.LatencySamples, AdvisoryToReceiptP50Seconds: r.LatencyP50, AdvisoryToReceiptP95Seconds: r.LatencyP95,
+			AssessedItems: r.AssessedItems, LowCoverItems: r.LowCoverItems, LowCoverShare: r.LowCoverShare,
+			PlacementChoices: r.PlacementChoices, OptimizedSplitChoices: r.OptimizedSplitChoices, OptimizedSplitShare: r.OptimizedSplitShare,
+			MeanForecastCoverageBps: r.MeanForecastCoverageBps,
 		})
 	}
 	return out

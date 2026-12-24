@@ -102,10 +102,47 @@ config:
   # OUTBOX_MAX_ATTEMPTS: failures before the relay excludes an outbox row;
   # 0 = unlimited.
   outboxMaxAttempts: 20
+  # SHIPMENT_ARRIVAL_GRACE (ADR 0025): how long a SHIPPED shipment may stay in
+  # transit before its arrival is flagged overdue (Go duration > 0). Rendered
+  # at the binary default.
+  shipmentArrivalGrace: "120h"
+  # SHIPMENT_OVERDUE_SWEEP_INTERVAL (ADR 0025): how often the overdue sweep
+  # runs (Go duration; "0" turns it off). Rendered at the binary default.
+  shipmentOverdueSweepInterval: "15m"
+  # SHIPMENT_RECEIPT_STALL_GRACE (ADR 0026): how long a RECEIVING shipment may
+  # go without receiving progress before the same sweep flags its receipt
+  # stalled (Go duration > 0). Rendered at the binary default.
+  shipmentReceiptStallGrace: "48h"
   # SHUTDOWN_DRAIN_DELAY: wait after /readyz flips before closing the listener.
   # Empty = not rendered (binary default 5s). Whole seconds only ("5s", "0")
   # so the chart can check terminationGracePeriodSeconds against it.
   shutdownDrainDelay: ""
+  # FORECAST_ENABLED (ADR 0019): "true" starts the daily demand-forecast job.
+  # Empty = not rendered (binary default: off, the routes answer empty).
+  forecastEnabled: ""
+  # PLACEMENT_BASIS_DEFAULT (ADR 0019): demand-heat-v1 | demand-forecast-v1.
+  # Empty = not rendered (binary default: demand-heat-v1).
+  placementBasisDefault: ""
+  # FAST_ASSORTMENT_ENABLED (ADR 0020): "true" lets POST /fast-assortment-plans
+  # compute an advisory. Empty = not rendered (binary default: off, every node
+  # answers 409 node-not-fast).
+  fastAssortmentEnabled: ""
+  # FAST_ASSORTMENT_NODE_VOLUMES (ADR 0020): "nodeId=dm3,nodeId=dm3", the volume
+  # a node declared for its fast assortment until node-topology publishes it.
+  # Empty = not rendered.
+  fastAssortmentNodeVolumes: ""
+  # PLACEMENT_OPTIONS_ENABLED (ADR 0023): "true" opens GET
+  # /inbound-plans/{planId}/placement-options and POST
+  # /inbound-plans/{planId}/placement-confirmation. Empty = not rendered
+  # (binary default: off, both routes answer 404 not-found).
+  placementOptionsEnabled: ""
+  # COVER_ENABLED (ADR 0021): "true" starts the daily days-of-supply job
+  # (SellerItemCoverChanged, scorecard cover measure). Empty = not rendered
+  # (binary default: off).
+  coverEnabled: ""
+  # LOW_COVER_DAYS (ADR 0021): the low-cover threshold in days, 1..365. Empty =
+  # not rendered (binary default 28).
+  lowCoverDays: ""
 
   # STABLE consumer group ids, service-prefixed, never the pod name: a
   # rescheduled pod must resume from its committed offsets. All REQUIRED (empty
@@ -220,6 +257,10 @@ mcp:
   route:
     enabled: false
     path: "/api/mcp/seller-inbound"
+    # Route timeout (HTTPRoute rule timeouts.request). "0s" disables it: Envoy's 15s
+    # default would cut MCP Streamable HTTP responses that stream over SSE.
+    timeouts:
+      request: "0s"
     parentRefs:
       - name: ""
         namespace: ""
@@ -262,6 +303,10 @@ a2a:
   route:
     enabled: false
     path: "/api/a2a/seller-inbound"
+    # Route timeout (HTTPRoute rule timeouts.request). "0s" disables it: Envoy's 15s
+    # default would cut long A2A calls and streamed (SSE) responses.
+    timeouts:
+      request: "0s"
     parentRefs:
       - name: ""
         namespace: ""

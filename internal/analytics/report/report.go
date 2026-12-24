@@ -14,11 +14,11 @@ import (
 	"time"
 )
 
-// Kind is which of the three projected events a fact came from. The names are
+// Kind is which of the four projected events a fact came from. The names are
 // the CloudEvents event names (the last segment of `type`).
 type Kind string
 
-// The three projected events of this context's two topics.
+// The four projected events of this context's two topics.
 const (
 	// KindInboundPlanConfirmed is on retailnetwork.seller-inbound.analytics.
 	KindInboundPlanConfirmed Kind = "InboundPlanConfirmed"
@@ -26,6 +26,12 @@ const (
 	KindPlacementPlanSuggested Kind = "PlacementPlanSuggested"
 	// KindInboundShipmentReceived is on retailnetwork.seller-inbound.events.
 	KindInboundShipmentReceived Kind = "InboundShipmentReceived"
+	// KindDemandForecastScored is on retailnetwork.seller-inbound.analytics (ADR 0019).
+	KindDemandForecastScored Kind = "DemandForecastScored"
+	// KindSellerItemCoverChanged is on retailnetwork.seller-inbound.analytics (ADR 0021).
+	KindSellerItemCoverChanged Kind = "SellerItemCoverChanged"
+	// KindInboundPlacementConfirmed is on retailnetwork.seller-inbound.analytics (ADR 0023).
+	KindInboundPlacementConfirmed Kind = "InboundPlacementConfirmed"
 )
 
 // ReceivedLine is one item of an InboundShipmentReceived `received` array: the
@@ -58,6 +64,38 @@ type Event struct {
 	// InboundShipmentReceived: the stock received per item. Empty for a receipt
 	// published before ADR 0014 (it has no `received`) or one where nothing counts.
 	Lines []ReceivedLine
+	// NodeID is the node that received the shipment (InboundShipmentReceived).
+	NodeID string
+
+	// PlacementPlanSuggested: the nodes the advisory named; empty for an
+	// advisory with no suggestion (ADR 0019 hit rate).
+	Nodes []AdvisoryNode
+
+	// DemandForecastScored (ADR 0019): the score of one (method, region, week).
+	// It has no seller; its SubjectID is the ScoreID.
+	Method        string
+	RegionID      string
+	WeekStart     time.Time
+	ForecastUnits int
+	ActualUnits   int
+	AbsErrorUnits int
+	ItemCount     int
+
+	// SellerItemCoverChanged (ADR 0021): the state of one (seller, item) after
+	// the change; SellerID and CatalogItemID name it, OccurredAt is the
+	// assessment instant.
+	Low           bool
+	CoverBackDays float64
+	CoverFwdDays  float64
+	ForwardBasis  string
+	ThresholdDays int
+
+	// InboundPlacementConfirmed (ADR 0023): the option the seller chose.
+	// SubjectID is the plan; CoverageBps is nil when the plan had no advice.
+	OptionKind  string
+	EffortBand  string
+	CoverageBps *int
+	Rehomed     bool
 }
 
 // Projection is the WRITER port: Apply records the event id and projects the
@@ -87,6 +125,23 @@ type Reader interface {
 	// the latest preceding placement advisory of the same seller and item to
 	// a received line of that item.
 	AdvisoryToReceipt(ctx context.Context, r Range) ([]DayLatency, error)
+	// ForecastScores answers the scores of ForecastMethod() for the weeks whose
+	// Monday is in [r.From, r.To), ordered by week then region (ADR 0019).
+	ForecastScores(ctx context.Context, r Range) ([]WeekRegionScore, error)
+	// PlacementWeeks answers, per UTC week of the advisories created in the
+	// range, the advisories that named at least one node and how many of them
+	// were followed, within PlacementHitDays() days, by a receipt of the same
+	// seller with a received line of the same item at a node they named.
+	PlacementWeeks(ctx context.Context, r Range) ([]WeekPlacement, error)
+	// CoverDays answers, per UTC day that has a SellerItemCoverChanged event in
+	// the range, how many (seller, item) pairs are assessed and how many of them
+	// are low, taking the LATEST event of each pair up to the end of that day
+	// (a pair last changed before the range still counts), ordered by day.
+	CoverDays(ctx context.Context, r Range) ([]DayCover, error)
+	// ChoiceDays answers, per UTC day that has an InboundPlacementConfirmed in the
+	// range, the choices, the optimized-split ones and the coverage sum and
+	// count of those that carry a coverage (ADR 0023), ordered by day.
+	ChoiceDays(ctx context.Context, r Range) ([]DayChoices, error)
 	// LastEventAt is the CloudEvents time of the newest event the projection
 	// applied (nil while it applied none): the basis of the freshness lag.
 	LastEventAt(ctx context.Context) (*time.Time, error)
@@ -120,4 +175,23 @@ type DayLatency struct {
 	Samples int
 	P50     float64
 	P95     float64
+}
+
+// DayCover is what the store counts for one UTC day (ADR 0021): the pairs whose
+// latest state at the end of the day is assessed, and the low ones.
+type DayCover struct {
+	Day      time.Time
+	Assessed int
+	Low      int
+}
+
+// DayChoices is what the store counts for one UTC day (ADR 0023): the placement
+// choices, how many were the optimized split, and the sum and count of the
+// forecast coverage (basis points) of the choices that carry one.
+type DayChoices struct {
+	Day           time.Time
+	Choices       int
+	Optimized     int
+	CoverageSum   int
+	CoverageCount int
 }

@@ -26,7 +26,13 @@ for g in "${groups[@]}" "${urls[@]}"; do base+=(--set "config.${g%%:*}=${g#*:}")
 # Every optional value set, so every env var the binary can read is rendered.
 everything=(--set config.outboxRelayInterval=2s --set config.shutdownDrainDelay=8s
   --set terminationGracePeriodSeconds=60
-  --set config.ssccExtensionDigit=3)
+  --set config.ssccExtensionDigit=3
+  --set-string config.forecastEnabled=true --set config.placementBasisDefault=demand-forecast-v1
+  --set-string config.fastAssortmentEnabled=true --set-string config.fastAssortmentNodeVolumes=fc-a=5000
+  --set-string config.coverEnabled=true --set-string config.lowCoverDays=14
+  --set-string config.shipmentArrivalGrace=72h --set-string config.shipmentOverdueSweepInterval=5m
+  --set-string config.shipmentReceiptStallGrace=36h
+  --set-string config.placementOptionsEnabled=true)
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
@@ -98,11 +104,20 @@ for kv in 'KAFKA_BROKERS=kafka.example.invalid:9092' 'EVENT_PUBLISHER=kafka' \
   [[ "$(env_value "$api_deployment" "${kv%%=*}")" == "${kv#*=}" ]] || fail "the api Deployment does not render $kv"
   grep -q "^  ${kv%%=*}: \"${kv#*=}\"" <<<"$configmap" || fail "the ConfigMap does not carry $kv"
 done
+# The overdue sweep settings are rendered at the binary defaults and follow the values (ADR 0025, ADR 0026).
+for kv in SHIPMENT_ARRIVAL_GRACE=120h SHIPMENT_OVERDUE_SWEEP_INTERVAL=15m SHIPMENT_RECEIPT_STALL_GRACE=48h; do
+  [[ "$(env_value "$api_deployment" "${kv%%=*}")" == "${kv#*=}" ]] || fail "the api Deployment does not render $kv by default"
+  grep -q "^  ${kv%%=*}: \"${kv#*=}\"" <<<"$configmap" || fail "the ConfigMap does not carry $kv by default"
+done
+for kv in SHIPMENT_ARRIVAL_GRACE=72h SHIPMENT_OVERDUE_SWEEP_INTERVAL=5m SHIPMENT_RECEIPT_STALL_GRACE=36h; do
+  [[ "$(env_value "$full_deployment" "${kv%%=*}")" == "${kv#*=}" ]] || fail "the api Deployment does not render $kv when set"
+  grep -q "^  ${kv%%=*}: \"${kv#*=}\"" <<<"$full_configmap" || fail "the ConfigMap does not carry $kv when set"
+done
 # Optional values are absent by default (the binary's own defaults apply) and rendered when set.
-for var in SSCC_EXTENSION_DIGIT OUTBOX_RELAY_INTERVAL SHUTDOWN_DRAIN_DELAY; do
+for var in SSCC_EXTENSION_DIGIT OUTBOX_RELAY_INTERVAL SHUTDOWN_DRAIN_DELAY FORECAST_ENABLED PLACEMENT_BASIS_DEFAULT FAST_ASSORTMENT_ENABLED FAST_ASSORTMENT_NODE_VOLUMES COVER_ENABLED LOW_COVER_DAYS PLACEMENT_OPTIONS_ENABLED; do
   if grep -q "name: $var\$" <<<"$api_deployment"; then fail "$var must not be rendered by default"; fi
 done
-for kv in SSCC_EXTENSION_DIGIT=3 OUTBOX_RELAY_INTERVAL=2s SHUTDOWN_DRAIN_DELAY=8s; do
+for kv in SSCC_EXTENSION_DIGIT=3 OUTBOX_RELAY_INTERVAL=2s SHUTDOWN_DRAIN_DELAY=8s FORECAST_ENABLED=true PLACEMENT_BASIS_DEFAULT=demand-forecast-v1 FAST_ASSORTMENT_ENABLED=true FAST_ASSORTMENT_NODE_VOLUMES=fc-a=5000 COVER_ENABLED=true LOW_COVER_DAYS=14 PLACEMENT_OPTIONS_ENABLED=true; do
   [[ "$(env_value "$full_deployment" "${kv%%=*}")" == "${kv#*=}" ]] || fail "the api Deployment does not render $kv when set"
 done
 # DATABASE_URL comes from a Secret, never from the ConfigMap; MIGRATIONS_DATABASE_URL is optional.

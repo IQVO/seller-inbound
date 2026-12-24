@@ -48,15 +48,13 @@ errors (`internal/application/ports/errors.go`). The domain imports nothing outs
 
 ## Domain events
 
-Nine events; wire shape in `apis/asyncapi.yaml`. `InboundShipmentLabelled`,
-`InboundShipmentShipped`, `InboundShipmentReceived`, `SellerSuspended` and `SellerReinstated` go to
-`retailnetwork.seller-inbound.events` (ADR 0013), the other four to
-`retailnetwork.seller-inbound.analytics` (ADR 0004):
+Fifteen published types; the full list, topics and wire shape are in `apis/asyncapi.yaml` (count held by
+`internal/adapters/outbound/kafka/published_count_test.go`). The core ones:
 
 - `SellerOnboarded`, `SellerSuspended`, `SellerReinstated` (`internal/domain/seller/events.go`).
 - `InboundPlanConfirmed` (`internal/domain/inboundplan/events.go`).
 - `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`,
-  `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`
+  `InboundShipmentArrivalOverdue` (ADR 0025, events topic, raised by the overdue sweep; phase `RECEIVING` for a stalled partial receipt, ADR 0026), `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`
   (`internal/domain/inboundshipment/events.go`).
 
 ## Key use cases (`internal/application/usecases`)

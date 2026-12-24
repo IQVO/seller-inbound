@@ -6,6 +6,9 @@ import (
 	"time"
 
 	"github.com/claudioed/seller-inbound/internal/adapters/kafka/cloudevents"
+	"github.com/claudioed/seller-inbound/internal/domain/cover"
+	"github.com/claudioed/seller-inbound/internal/domain/fastassortment"
+	"github.com/claudioed/seller-inbound/internal/domain/forecast"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundplan"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundshipment"
 	"github.com/claudioed/seller-inbound/internal/domain/placementplan"
@@ -44,6 +47,7 @@ func labelledCartons() []inboundshipment.Carton {
 // TestEncoder_GoldenWireFormatOfEveryPublishedEvent pins the exact bytes of
 // every published event with its topic and key.
 func TestEncoder_GoldenWireFormatOfEveryPublishedEvent(t *testing.T) {
+	bps := 8750
 	cases := []struct {
 		ev                                shared.Event
 		entity, event, key, stream, topic string
@@ -83,6 +87,21 @@ func TestEncoder_GoldenWireFormatOfEveryPublishedEvent(t *testing.T) {
 		{inboundshipment.InboundShipmentShipped{Header: hdr(), ShipmentID: "shp-1", PlanID: "pln-1", SellerID: "S-1", NodeID: "n-1"},
 			"inboundshipment", "InboundShipmentShipped", "shp-1", "events", TopicEvents,
 			`{"shipmentId":"shp-1","planId":"pln-1","sellerId":"S-1","nodeId":"n-1","shippedAt":"2026-10-24T13:00:00Z"}`},
+		{inboundshipment.InboundShipmentArrivalOverdue{Header: hdr(), ShipmentID: "shp-1", PlanID: "pln-1", SellerID: "S-1", NodeID: "n-1",
+			ShippedAt: t0.Add(-121 * time.Hour), ExpectedBy: t0.Add(-time.Hour), Phase: inboundshipment.PhaseInTransit,
+			Outstanding: inboundshipment.Outstanding{OpenCartons: 1, Lines: []inboundshipment.OutstandingLine{
+				{CatalogItemID: "item-1", GTIN: gtinC, ExpectedQtyEaches: 12}}}},
+			"inboundshipment", "InboundShipmentArrivalOverdue", "shp-1", "events", TopicEvents,
+			`{"shipmentId":"shp-1","planId":"pln-1","sellerId":"S-1","nodeId":"n-1","shippedAt":"2026-10-19T12:00:00Z",` +
+				`"expectedBy":"2026-10-24T12:00:00Z","detectedAt":"2026-10-24T13:00:00Z","phase":"IN_TRANSIT",` +
+				`"outstanding":{"openCartons":1,"lines":[{"catalogItemId":"item-1","gtin":"00614141000036","expectedQtyEaches":12,"receivedQtyEaches":0}]}}`},
+		{inboundshipment.InboundShipmentArrivalOverdue{Header: hdr(), ShipmentID: "shp-1", PlanID: "pln-1", SellerID: "S-1", NodeID: "n-1",
+			ShippedAt: t0.Add(-121 * time.Hour), ExpectedBy: t0.Add(-time.Hour), Phase: inboundshipment.PhaseReceiving, LastReceiptAt: t0.Add(-49 * time.Hour),
+			Outstanding: inboundshipment.Outstanding{}},
+			"inboundshipment", "InboundShipmentArrivalOverdue", "shp-1", "events", TopicEvents,
+			`{"shipmentId":"shp-1","planId":"pln-1","sellerId":"S-1","nodeId":"n-1","shippedAt":"2026-10-19T12:00:00Z",` +
+				`"expectedBy":"2026-10-24T12:00:00Z","detectedAt":"2026-10-24T13:00:00Z","phase":"RECEIVING",` +
+				`"lastReceiptAt":"2026-10-22T12:00:00Z","outstanding":{"openCartons":0,"lines":[]}}`},
 		{inboundshipment.InboundShipmentReceived{Header: hdr(), ShipmentID: "shp-1", SellerID: "S-1", NodeID: "n-1", Status: inboundshipment.ClosedWithDiscrepancy,
 			Cartons:    []inboundshipment.ReceivedCarton{{SSCC: sscc1, Status: inboundshipment.StatusDamaged}},
 			ReceivedAt: t0.Add(-time.Hour)}, "inboundshipment", "InboundShipmentReceived", "shp-1", "events", TopicEvents,
@@ -121,6 +140,38 @@ func TestEncoder_GoldenWireFormatOfEveryPublishedEvent(t *testing.T) {
 		{placementplan.PlacementPlanSuggested{Header: hdr(), PlanID: "plp-2", SellerID: "S-1", CatalogItemID: "item-quiet",
 			Basis: placementplan.Basis, CreatedAt: t0}, "placementplan", "PlacementPlanSuggested", "plp-2", "events", TopicEvents,
 			`{"planId":"plp-2","sellerId":"S-1","catalogItemId":"item-quiet","basis":"demand-heat-v1","suggestions":[],"createdAt":"2026-10-24T13:00:00Z"}`},
+		{fastassortment.FastAssortmentSuggested{Header: hdr(), PlanID: "fap-1", NodeID: "fc-a", RegionID: "reg-east", Method: fastassortment.Method,
+			Basis: fastassortment.BasisHeat, VolumeDm3: 1000, CoverDays: 7, UnknownVolumeItems: 2, SpreadOrders: 1, CreatedAt: t0,
+			Items: []fastassortment.PickedItem{{Rank: 1, CatalogItemID: "item-1", CoverUnits: 70, FootprintDm3: 70, CompletedOrders: 1, Score: 73}}},
+			"fastassortmentplan", "FastAssortmentSuggested", "fap-1", "events", TopicEvents,
+			`{"planId":"fap-1","nodeId":"fc-a","regionId":"reg-east","method":"fast-assortment-v1","basis":"demand-heat-v1","volumeDm3":1000,` +
+				`"coverDays":7,"items":[{"rank":1,"catalogItemId":"item-1","coverUnits":70,"footprintDm3":70,"completedOrders":1,"score":73}],` +
+				`"unknownVolumeItems":2,"spreadOrders":1,"createdAt":"2026-10-24T13:00:00Z"}`},
+		{fastassortment.FastAssortmentSuggested{Header: hdr(), PlanID: "fap-2", NodeID: "fc-b", RegionID: "reg-east", Method: fastassortment.Method,
+			Basis: fastassortment.BasisForecast, VolumeDm3: 50, CoverDays: 14, CreatedAt: t0}, "fastassortmentplan", "FastAssortmentSuggested", "fap-2", "events", TopicEvents,
+			`{"planId":"fap-2","nodeId":"fc-b","regionId":"reg-east","method":"fast-assortment-v1","basis":"demand-forecast-v1","volumeDm3":50,` +
+				`"coverDays":14,"items":[],"unknownVolumeItems":0,"spreadOrders":0,"createdAt":"2026-10-24T13:00:00Z"}`},
+		{forecast.NewScored(forecast.ScoreRow{Method: forecast.Method, RegionID: "reg-east", WeekStart: time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC),
+			ForecastUnits: 10, ActualUnits: 12, AbsErrorUnits: 2, ItemCount: 1, ScoredAt: t0}),
+			"demandforecast", "DemandForecastScored", "seasonal-calendar-v1:reg-east:2026-12-14", "analytics", TopicAnalytics,
+			`{"method":"seasonal-calendar-v1","regionId":"reg-east","weekStart":"2026-12-14","forecastUnits":10,"actualUnits":12,` +
+				`"absErrorUnits":2,"itemCount":1,"scoredAt":"2026-10-24T13:00:00Z"}`},
+		{cover.NewChanged(cover.State{SellerID: "S-1", CatalogItemID: "item-1", Low: true, CoverBackDays: 20, CoverFwdDays: 9.33,
+			ForwardBasis: cover.BasisForecast, AssessedAt: t0}, 28),
+			"seller", "SellerItemCoverChanged", "S-1", "analytics", TopicAnalytics,
+			`{"sellerId":"S-1","catalogItemId":"item-1","low":true,"coverBackDays":20,"coverForwardDays":9.33,` +
+				`"forwardBasis":"FORECAST","thresholdDays":28,"assessedAt":"2026-10-24T13:00:00Z"}`},
+		{inboundplan.InboundPlacementConfirmed{Header: hdr(), PlanID: "pln-1", SellerID: "S-1", OptionID: "OPTIMIZED_SPLIT:ixd-1", Kind: "OPTIMIZED_SPLIT",
+			EffortBand: "MEDIUM", CoverageBps: &bps, OfferedKinds: []string{"CURRENT", "OPTIMIZED_SPLIT"}, Basis: "demand-heat-v1", Rehomed: true},
+			"inboundplan", "InboundPlacementConfirmed", "pln-1", "analytics", TopicAnalytics,
+			`{"planId":"pln-1","sellerId":"S-1","optionId":"OPTIMIZED_SPLIT:ixd-1","kind":"OPTIMIZED_SPLIT","effortBand":"MEDIUM",` +
+				`"forecastCoverageBps":8750,"offeredKinds":["CURRENT","OPTIMIZED_SPLIT"],"basis":"demand-heat-v1","rehomed":true,` +
+				`"confirmedAt":"2026-10-24T13:00:00Z"}`},
+		{inboundplan.InboundPlacementConfirmed{Header: hdr(), PlanID: "pln-2", SellerID: "S-1", OptionID: "CURRENT", Kind: "CURRENT",
+			EffortBand: "LOW", Basis: "demand-heat-v1"},
+			"inboundplan", "InboundPlacementConfirmed", "pln-2", "analytics", TopicAnalytics,
+			`{"planId":"pln-2","sellerId":"S-1","optionId":"CURRENT","kind":"CURRENT","effortBand":"LOW",` +
+				`"offeredKinds":[],"basis":"demand-heat-v1","rehomed":false,"confirmedAt":"2026-10-24T13:00:00Z"}`},
 	}
 	for _, c := range cases {
 		msgs, err := encoder().Encode(c.ev)

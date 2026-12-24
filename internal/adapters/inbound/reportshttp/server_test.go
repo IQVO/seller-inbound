@@ -22,6 +22,10 @@ type fakeReader struct {
 	counts    []report.DayCounts
 	items     []report.DayItem
 	latencies []report.DayLatency
+	scores    []report.WeekRegionScore
+	placement []report.WeekPlacement
+	covers    []report.DayCover
+	choices   []report.DayChoices
 	last      *time.Time
 	err       error
 	failOn    string // "", "counts", "items" or "latency": which call fails (all when err is set and failOn is empty)
@@ -46,6 +50,23 @@ func (f *fakeReader) ReceivedItems(context.Context, report.Range) ([]report.DayI
 
 func (f *fakeReader) AdvisoryToReceipt(context.Context, report.Range) ([]report.DayLatency, error) {
 	return f.latencies, f.fail("latency")
+}
+
+func (f *fakeReader) ForecastScores(_ context.Context, r report.Range) ([]report.WeekRegionScore, error) {
+	f.asked = r
+	return f.scores, f.fail("scores")
+}
+
+func (f *fakeReader) PlacementWeeks(context.Context, report.Range) ([]report.WeekPlacement, error) {
+	return f.placement, f.fail("placement")
+}
+
+func (f *fakeReader) CoverDays(context.Context, report.Range) ([]report.DayCover, error) {
+	return f.covers, f.fail("covers")
+}
+
+func (f *fakeReader) ChoiceDays(context.Context, report.Range) ([]report.DayChoices, error) {
+	return f.choices, f.fail("choices")
 }
 
 func (f *fakeReader) LastEventAt(context.Context) (*time.Time, error) { return f.last, f.err }
@@ -92,6 +113,8 @@ func TestSellerInboundPerformanceReport(t *testing.T) {
 			map[string]any{"gtin": "00614141000036", "publications": 1.0, "qty_eaches": 4.0},
 		},
 		"advisory_to_receipt_samples": 2.0, "advisory_to_receipt_p50_seconds": 9000.0, "advisory_to_receipt_p95_seconds": 13860.0,
+		"assessed_items": 0.0, "low_cover_items": 0.0, "low_cover_share": nil,
+		"placement_choices": 0.0, "optimized_split_choices": 0.0, "optimized_split_share": nil, "mean_forecast_coverage_bps": nil,
 	}}}
 	if !reflect.DeepEqual(body, want) {
 		t.Fatalf("body = %v\nwant %v", body, want)

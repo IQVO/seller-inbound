@@ -14,7 +14,7 @@ The pyramid as it stands on `develop`. Everything except `make integration` runs
 | --- | --- | --- | --- |
 | Unit (domain, application, adapters) | `internal/domain/**`, `internal/application/**`, `internal/adapters/**`, `internal/bootretry`, `cmd/*/main_test.go` | about 89 `_test.go` files, 12 of them `*_integration_test.go` | `make test` |
 | HTTP handler tests (no database) | `internal/adapters/inbound/http/*_test.go` | readiness, NUL rejection, idempotency capture, scorecard, telemetry, handlers | `make test` |
-| BDD acceptance (godog) | `features/*.feature` | **13 feature files, 168 scenario definitions, 222 executed** | `make bdd` (also part of `make test`) |
+| BDD acceptance (godog) | `features/*.feature` | **16 feature files, 185 scenario definitions, 239 executed** | `make bdd` (also part of `make test`) |
 | Integration (testcontainers) | files tagged `integration`: `cmd/api/e2e_integration_test.go`, `cmd/mcp`, `cmd/a2a`, `internal/adapters/outbound/{postgres,outbox,kafka}`, `internal/adapters/inbound/kafka` | 12 `*_integration_test.go` files | `make integration` |
 | Contract | event catalogue vs `apis/asyncapi.yaml`, MCP tool registry golden file, CloudEvents encoder/decoder, Spectral lint of both specs | see below | `make arch-test`, `make test`, CI `api-lint` |
 | Mutation | `internal/domain/**` with gremlins | thresholds in `.gremlins.yaml` | `make mutation`, `make mutation-full` |
@@ -53,7 +53,10 @@ is tagged `@known-bug` any more (see below).
 | `features/receipt_rules.feature` | 28 | 32 |
 | `features/read_model_rules.feature` | 8 | 8 |
 | `features/scorecard_rules.feature` | 11 | 21 |
-| **Total** | **168** | **222** |
+| `features/seller_inbound_performance.feature` | 9 | 9 |
+| `features/arrival_overdue.feature` | 3 | 3 |
+| `features/receipt_stall.feature` | 5 | 5 |
+| **Total** | **185** | **239** |
 
 The first six files are the original suite, written from the OpenAPI contract. The `*_rules` files pin the documented
 rules, invariants, caps, state edges and failure modes (seller account, plan lines and GTINs, carton and SSCC rules,
@@ -103,10 +106,20 @@ fitness tests enforce this (`TestPostgresIntegrationTestsUseTestcontainers`, `Te
 
 ## Mutation testing
 
-`.gremlins.yaml` sets one worker, timeout coefficient 30, and thresholds **efficacy 99** and **mutant-coverage 99**.
-The file records the last measurement: every domain package except `inboundshipment` at 100 %; `inboundshipment` at
-99.23 % with one equivalent surviving mutant (`receipt.go:195`, the receipt normalisation already drops zero-quantity
-items). `make mutation` runs gremlins on `internal/domain/inboundshipment` (the fast subset); `make mutation-full` on all of `internal/domain`.
+`.gremlins.yaml` sets one worker, timeout coefficient 30, and thresholds **efficacy 88** and **mutant-coverage 95**
+(plain numbers; gremlins fails at or below them). They sit strictly below the weakest package of the 2026-11-15
+measurement recorded there: `capacity` at 88.24 % efficacy (6 equivalent survivors) and `network` at 95.65 % mutator
+coverage (2 not-covered constant operators). `make mutation` and the CI `mutation-fast` job run gremlins once per
+package of the Makefile's `MUTATION_FAST_PKGS` (every `internal/domain` package, one at a time); `make mutation-full`
+runs all of `internal/domain`. `MUTATION.md` has the per-package numbers, last measured 2026-12-19.
+
+The model-based rapid tests these runs measure (`TestShipmentLifecycleProp`, `TestInboundPlanModelProp`,
+`TestPlacementPlanModelProp`, `TestFastAssortmentPlanModelProp`, `TestDemandCalendarEntryModelProp`,
+`TestSellerAccountModelProp`, `TestServiceModelProp`) each run random command sequences against an independent model
+and check every return, error, event and invariant, with a `...Coverage` twin that fails when an action never ran;
+`PBT.md` (section "Model-based coverage") classifies every package, following the fleet rule
+`.claude/rules/fleet/property-and-fuzz-testing.md`. `make prop` runs every property test at 1000 checks per property
+(only the packages that import rapid).
 gremlins is pinned to v0.6.0.
 
 ## Architecture fitness tests

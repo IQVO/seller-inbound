@@ -98,6 +98,13 @@ type Shipment struct {
 	LabelledAt time.Time
 	ShippedAt  time.Time
 	ReceivedAt time.Time
+	// ArrivalOverdueAt is when the arrival was flagged overdue (zero = never, ADR 0025).
+	ArrivalOverdueAt time.Time
+	// LastReceiptAt is when receiving last made progress (zero before the
+	// first receipt); ReceiptStalledAt when the current stall was flagged
+	// (zero = not stalled, ADR 0026).
+	LastReceiptAt    time.Time
+	ReceiptStalledAt time.Time
 }
 
 // AddedCarton answers AddCarton: the stored carton and whether the network
@@ -147,6 +154,21 @@ type SellerScorecard struct {
 	DiscrepanciesByKind        map[string]int
 	ComplianceViolations       int
 	ComplianceTier             string
+	// AssessedItems, LowCoverItems and LowCoverShare are the days-of-supply
+	// measure (ADR 0021): the current state, not the window. The share is nil
+	// when no item is assessed.
+	AssessedItems int
+	LowCoverItems int
+	LowCoverShare *float64
+}
+
+// CoverRefresh is what one pass of the cover job did: Skipped when it did not
+// run (switch off, or already run on this UTC day), the items assessed and how
+// many of them changed `low` (and so raised an event).
+type CoverRefresh struct {
+	Skipped  bool
+	Assessed int
+	Changed  int
 }
 
 // PlacementSuggestion is one node's share of a placement plan's region target,
@@ -189,4 +211,112 @@ type CapacityAllocations struct {
 	SellerID string
 	Month    string
 	Items    []CapacityAllocation
+}
+
+// OutlookNode is one node of one month of the capacity outlook (ADR 0021). The
+// pointers are omitted on the wire when unknown.
+type OutlookNode struct {
+	NodeID      string
+	LimitDm3    *int64
+	ReservedDm3 int64
+	ExpectedDm3 *int64
+	HeadroomDm3 *int64
+	Basis       string
+}
+
+// OutlookMonth is one month of the outlook: CURRENT or ESTIMATE.
+type OutlookMonth struct {
+	Month string
+	Kind  string
+	Nodes []OutlookNode
+}
+
+// CapacityOutlook is the current month and the next two (ADR 0021).
+type CapacityOutlook struct {
+	Months []OutlookMonth
+}
+
+// CalendarEntry is one entry of the demand calendar (ADR 0019).
+type CalendarEntry struct {
+	EntryID   string
+	Kind      string
+	RegionID  string
+	StartDate time.Time
+	EndDate   time.Time
+	LiftBps   int
+	State     string
+	Revision  int64
+	CreatedAt time.Time
+	RetiredAt time.Time
+}
+
+// ForecastRow is one row of the forward demand forecast (ADR 0019).
+type ForecastRow struct {
+	Method           string
+	CatalogItemID    string
+	RegionID         string
+	WeekStart        time.Time
+	ForecastUnits    int
+	CalendarRevision int64
+	ComputedAt       time.Time
+}
+
+// ForecastRefresh is what one pass of the forecast job did.
+type ForecastRefresh struct {
+	// Skipped is true when a pass already ran this UTC day.
+	Skipped bool
+	// Rows is how many forecast rows the pass wrote; Scores how many weekly
+	// scores (and DemandForecastScored events) it recorded.
+	Rows   int
+	Scores int
+}
+
+// FastAssortmentItem is one advised item of a fast node (ADR 0020).
+type FastAssortmentItem struct {
+	Rank            int
+	CatalogItemID   string
+	CoverUnits      int
+	FootprintDm3    int
+	CompletedOrders int
+	Score           int
+}
+
+// FastAssortmentPlan is the advised fast assortment of one node.
+type FastAssortmentPlan struct {
+	PlanID             string
+	NodeID             string
+	RegionID           string
+	Method             string
+	Basis              string
+	VolumeDm3          int
+	CoverDays          int
+	Items              []FastAssortmentItem
+	UnknownVolumeItems int
+	SpreadOrders       int
+	State              string
+	CreatedAt          time.Time
+	SupersededAt       time.Time
+}
+
+// FastAssortmentCoverage is the measure of a plan over a window. The rates are
+// nil when their denominator is zero.
+type FastAssortmentCoverage struct {
+	PlanID                  string
+	NodeID                  string
+	From                    time.Time
+	To                      time.Time
+	AdvisedUnitsAtNode      int
+	AdvisedUnitsInRegion    int
+	OrdersWholeInPlan       int
+	OrdersWholeInPlanAtNode int
+	HitRate                 *float64
+	CompletedOrderShare     *float64
+}
+
+// OverdueCandidate is one row of the overdue sweep's keyset pages and their
+// cursor: a shipment and the instant its grace runs from (Since), shippedAt for
+// a SHIPPED shipment (ADR 0025), lastReceiptAt for a RECEIVING one (ADR 0026).
+type OverdueCandidate struct {
+	ShipmentID string
+	Since      time.Time
 }

@@ -50,6 +50,34 @@ func (InboundShipmentShipped) Entity() string { return Entity }
 // SubjectID returns the shipmentId.
 func (e InboundShipmentShipped) SubjectID() string { return string(e.ShipmentID) }
 
+// InboundShipmentArrivalOverdue is raised by MarkArrivalOverdue (phase
+// IN_TRANSIT: a SHIPPED shipment was not received by its expected arrival,
+// ADR 0025) and by MarkReceiptStalled (phase RECEIVING: receiving started and
+// made no progress within the stall grace, ADR 0026). ExpectedBy is when the
+// goods, or the next receipt, were expected; LastReceiptAt is set only in phase
+// RECEIVING. The occurred-at of the header is the detection instant.
+type InboundShipmentArrivalOverdue struct {
+	shared.Header
+	ShipmentID    ID
+	PlanID        string
+	SellerID      string
+	NodeID        string
+	ShippedAt     time.Time
+	ExpectedBy    time.Time
+	Phase         Phase
+	LastReceiptAt time.Time
+	Outstanding   Outstanding
+}
+
+// EventName returns "InboundShipmentArrivalOverdue".
+func (InboundShipmentArrivalOverdue) EventName() string { return "InboundShipmentArrivalOverdue" }
+
+// Entity returns "inboundshipment".
+func (InboundShipmentArrivalOverdue) Entity() string { return Entity }
+
+// SubjectID returns the shipmentId.
+func (e InboundShipmentArrivalOverdue) SubjectID() string { return string(e.ShipmentID) }
+
 // ReceivedCarton is one carton of the closing event.
 type ReceivedCarton struct {
 	SSCC   string
@@ -135,6 +163,7 @@ func (e SellerComplianceViolationRecorded) SubjectID() string { return e.SellerI
 var (
 	_ shared.Event = InboundShipmentLabelled{}
 	_ shared.Event = InboundShipmentShipped{}
+	_ shared.Event = InboundShipmentArrivalOverdue{}
 	_ shared.Event = InboundShipmentReceived{}
 	_ shared.Event = InboundDiscrepancyRecorded{}
 	_ shared.Event = SellerComplianceViolationRecorded{}

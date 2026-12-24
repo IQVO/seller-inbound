@@ -64,6 +64,7 @@ content mode. This is a hard rule, not a preference:
 | `com.retailnetwork.partner.seller-inbound.inboundshipment.InboundShipmentLabelled` | events | shipmentId |
 | `com.retailnetwork.partner.seller-inbound.inboundshipment.InboundShipmentShipped` | events | shipmentId |
 | `com.retailnetwork.partner.seller-inbound.inboundshipment.InboundShipmentReceived` | events | shipmentId |
+| `com.retailnetwork.partner.seller-inbound.inboundshipment.InboundShipmentArrivalOverdue` | events | shipmentId |
 | `com.retailnetwork.partner.seller-inbound.inboundshipment.InboundDiscrepancyRecorded` | analytics | shipmentId |
 | `com.retailnetwork.partner.seller-inbound.seller.SellerComplianceViolationRecorded` | analytics | sellerId |
 

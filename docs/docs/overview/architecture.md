@@ -17,7 +17,7 @@ nothing from the rest of the module, and only `cmd/` wires the layers together. 
 | --- | --- | --- |
 | Domain | `internal/domain/seller` | `SellerAccount` aggregate (`ACTIVE` or `SUSPENDED`), events `SellerOnboarded`, `SellerSuspended`, `SellerReinstated`. |
 | Domain | `internal/domain/inboundplan` | `InboundPlan` aggregate (`DRAFT`, `CONFIRMED`, `CANCELLED`), event `InboundPlanConfirmed`. |
-| Domain | `internal/domain/inboundshipment` | `InboundShipment` aggregate with `Carton` entities (six states), the receipt reconciliation, and the events `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`. |
+| Domain | `internal/domain/inboundshipment` | `InboundShipment` aggregate with `Carton` entities (six states), the receipt reconciliation, and the events `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `InboundShipmentArrivalOverdue` (ADR 0025), `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`. |
 | Domain | `internal/domain/network` | The two local read-model rows: `Node` (`NodeInboundView`) and `PackLevel` (`CatalogPackagingView`), folded from neighbours' events. |
 | Domain | `internal/domain/scorecard` | The pure computation of the seller compliance scorecard from recorded facts. |
 | Domain | `internal/domain/shared`, `shared/gs1` | `ErrValidation`, `ErrIllegalTransition`; GS1 GTIN, SSCC and element-string parsing with mod-10 check digits. |

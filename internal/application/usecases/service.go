@@ -10,8 +10,10 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"time"
 
 	"github.com/claudioed/seller-inbound/internal/application/ports"
+	"github.com/claudioed/seller-inbound/internal/domain/inboundshipment"
 )
 
 // Config tunes the service.
@@ -20,6 +22,35 @@ type Config struct {
 	// SsccIssueAttempts is how many times an issued SSCC that collides with one a
 	// seller supplied is re-issued before giving up. Default 5.
 	SsccIssueAttempts int
+	// PlacementBasisDefault is the basis of a compute command that names none
+	// (PLACEMENT_BASIS_DEFAULT; empty = demand-heat-v1, ADR 0019).
+	PlacementBasisDefault string
+	// FastAssortmentEnabled turns the fast assortment advisory on
+	// (FAST_ASSORTMENT_ENABLED; default off: every node answers node-not-fast,
+	// ADR 0020).
+	FastAssortmentEnabled bool
+	// FastAssortmentVolumes declares the fast assortment volume (dm3) of a node
+	// inside this context (FAST_ASSORTMENT_NODE_VOLUMES) until node-topology
+	// carries the field; the node's own declaration wins.
+	FastAssortmentVolumes map[string]int
+	// CoverEnabled turns the days-of-supply job and the scorecard cover
+	// measure on (COVER_ENABLED; default off, ADR 0021). LowCoverDays is the
+	// threshold T (LOW_COVER_DAYS; 0 = 28).
+	CoverEnabled bool
+	LowCoverDays int
+	// PlacementOptionsEnabled turns the placement options of an inbound plan
+	// on (PLACEMENT_OPTIONS_ENABLED; default off: both routes answer not-found,
+	// ADR 0023).
+	PlacementOptionsEnabled bool
+	// ArrivalGrace is how long a SHIPPED shipment may stay in transit before
+	// its arrival is overdue (SHIPMENT_ARRIVAL_GRACE; 0 = 120h, ADR 0025).
+	// OverdueSweepPage bounds one overdue pass (0 = DefaultOverdueSweepPage).
+	ArrivalGrace     time.Duration
+	OverdueSweepPage int
+	// ReceiptStallGrace is how long a RECEIVING shipment may go without
+	// receiving progress before its receipt is flagged stalled
+	// (SHIPMENT_RECEIPT_STALL_GRACE; 0 = 48h, ADR 0026).
+	ReceiptStallGrace time.Duration
 }
 
 // DefaultSsccIssueAttempts is the default of Config.SsccIssueAttempts.
@@ -43,6 +74,16 @@ type Deps struct {
 	Clock          ports.Clock
 	IDs            ports.IDGenerator
 	SSCC           ports.SsccIssuer
+	// Calendar and Forecasts back the demand forecast (ADR 0019).
+	Calendar  ports.DemandCalendar
+	Forecasts ports.ForecastStore
+	// FastPlans and Assortment back the fast assortment advisory (ADR 0020).
+	// A nil Assortment skips the item-volume write of CreateInboundPlan.
+	FastPlans  ports.FastAssortmentPlans
+	Assortment ports.AssortmentFacts
+	// Cover backs the days-of-supply signal (ADR 0021); nil records and
+	// assesses nothing.
+	Cover ports.SellerCover
 	// Metrics is the Tier 2 business counter; nil is a no-op.
 	Metrics ports.ShipmentMetrics
 }
@@ -51,6 +92,10 @@ type Deps struct {
 type Service struct {
 	d   Deps
 	cfg Config
+	// overdue and stalled are the rotating cursors of the overdue sweep's two
+	// pages (in transit, ADR 0025; receipt stalled, ADR 0026).
+	overdue overdueCursor
+	stalled overdueCursor
 }
 
 // New builds the service, filling the Config defaults.
@@ -60,6 +105,15 @@ func New(d Deps, cfg Config) *Service {
 	}
 	if cfg.Logger == nil {
 		cfg.Logger = slog.Default()
+	}
+	if cfg.ArrivalGrace <= 0 {
+		cfg.ArrivalGrace = inboundshipment.DefaultArrivalGrace
+	}
+	if cfg.ReceiptStallGrace <= 0 {
+		cfg.ReceiptStallGrace = inboundshipment.DefaultReceiptStallGrace
+	}
+	if cfg.OverdueSweepPage <= 0 {
+		cfg.OverdueSweepPage = DefaultOverdueSweepPage
 	}
 	return &Service{d: d, cfg: cfg}
 }

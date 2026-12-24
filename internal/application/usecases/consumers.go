@@ -57,14 +57,14 @@ func (s *Service) foldNode(ctx context.Context, eventID, eventType, nodeID strin
 // advisory resolves demand by (ADR 0012).
 func (s *Service) ApplyNodeRegistered(ctx context.Context, eventID string, in requests.NodeRegistered) error {
 	return s.foldNode(ctx, eventID, evNodeRegistered, in.NodeID, func(n network.Node) (network.Node, error) {
-		return n.Registered(in.NodeID, in.NodeType, in.Operator, in.RegionID)
+		return n.RegisteredAs(in.NodeID, in.NodeType, in.Subtype, in.Operator, in.RegionID)
 	})
 }
 
 // ApplyNodeProfileDeclared records the inbound limits of a node profile revision.
 func (s *Service) ApplyNodeProfileDeclared(ctx context.Context, eventID string, in requests.NodeProfileDeclared) error {
 	return s.foldNode(ctx, eventID, evNodeProfile, in.NodeID, func(n network.Node) (network.Node, error) {
-		return n.ProfileDeclared(in.NodeID, in.ProfileRevision, limitsFromRequest(in.Inbound)), nil
+		return n.ProfileDeclaredFast(in.NodeID, in.ProfileRevision, limitsFromRequest(in.Inbound), max(in.FastAssortmentVolumeDm3, 0)), nil
 	})
 }
 
@@ -232,7 +232,8 @@ func (s *Service) ApplyFulfillmentReleased(ctx context.Context, eventID string, 
 		release := network.DemandRelease{AssignmentID: in.AssignmentID, GroupNo: in.GroupNo, NodeID: in.NodeID,
 			ReleasedAt: in.ReleasedAt, Lines: make([]network.ReleaseLine, len(in.Lines))}
 		for i, l := range in.Lines {
-			release.Lines[i] = network.ReleaseLine{LineNo: l.LineNo, CatalogItemID: l.CatalogItemID, Quantity: l.Quantity}
+			release.Lines[i] = network.ReleaseLine{LineNo: l.LineNo, CatalogItemID: l.CatalogItemID, Quantity: l.Quantity,
+				OrderID: network.OrderIDOf(l.OrderID), OwnerRef: network.OwnerRefOf(l.OwnerRef)}
 		}
 		if err := release.Validate(); err != nil {
 			return err
@@ -258,10 +259,13 @@ func (s *Service) ApplyFulfillmentCancelled(ctx context.Context, eventID string,
 func (s *Service) ApplyListingAvailabilityChanged(ctx context.Context, eventID string, in requests.ListingAvailabilityChanged) error {
 	return s.consume(ctx, eventID, evListingAvail, func(ctx context.Context) error {
 		row := network.NodeAvailability{ListingID: in.ListingID, CatalogItemID: in.CatalogItemID,
-			NodeID: in.NodeID, AvailableQty: in.AvailableQty, AsOf: in.AsOf}
+			NodeID: in.NodeID, AvailableQty: in.AvailableQty, AsOf: in.AsOf, OwnerRef: in.OwnerRef}
 		if err := row.Validate(); err != nil {
 			return err
 		}
-		return s.d.Listings.SaveAvailability(ctx, row)
+		if err := s.d.Listings.SaveAvailability(ctx, row); err != nil {
+			return err
+		}
+		return s.recordSellerStock(ctx, in)
 	})
 }

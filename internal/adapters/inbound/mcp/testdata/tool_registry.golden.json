@@ -192,6 +192,12 @@
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
+        "arrivalOverdueAt": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
         "cartons": {
           "items": {
             "additionalProperties": false,
@@ -291,11 +297,23 @@
             "string"
           ]
         },
+        "lastReceiptAt": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
         "nodeId": {
           "type": "string"
         },
         "planId": {
           "type": "string"
+        },
+        "receiptStalledAt": {
+          "type": [
+            "null",
+            "string"
+          ]
         },
         "receivedAt": {
           "type": [
@@ -478,6 +496,9 @@
     "outputSchema": {
       "additionalProperties": false,
       "properties": {
+        "assessedItems": {
+          "type": "integer"
+        },
         "cartonsReceived": {
           "type": "integer"
         },
@@ -497,6 +518,15 @@
           "type": "object"
         },
         "discrepancyRatePerShipment": {
+          "type": [
+            "null",
+            "number"
+          ]
+        },
+        "lowCoverItems": {
+          "type": "integer"
+        },
+        "lowCoverShare": {
           "type": [
             "null",
             "number"
@@ -534,7 +564,9 @@
         "cartonsReceived",
         "discrepanciesByKind",
         "complianceViolations",
-        "complianceTier"
+        "complianceTier",
+        "assessedItems",
+        "lowCoverItems"
       ],
       "type": "object"
     }

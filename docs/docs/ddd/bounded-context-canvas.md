@@ -85,6 +85,7 @@ All write routes take an `Idempotency-Key`. No authentication, as in every other
 | `InboundShipmentLabelled` | event | vendor-connectivity |
 | `InboundShipmentReceived` | event | vendor-connectivity, offer-availability (`received`, ADR 0014) |
 | `InboundShipmentShipped` | event | vendor-connectivity, node-performance |
+| `InboundShipmentArrivalOverdue` | event | none yet (ADR 0025; candidate readers exception-management, node-performance) |
 | `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded` | event | analytics only |
 
 This context makes **no synchronous call** to any sibling.
