@@ -246,7 +246,7 @@ mcp:
   # its telemetry. serviceVersion empty = the image tag (appVersion when
   # empty), like the api; set it only to override.
   serviceVersion: ""
-  environment: "" # empty = the top-level environment
+  environment: ""  # empty = the top-level environment
   service:
     type: ClusterIP
     port: 8090
@@ -292,7 +292,7 @@ a2a:
   # its telemetry. serviceVersion empty = the image tag (appVersion when
   # empty), like the api; set it only to override.
   serviceVersion: ""
-  environment: "" # empty = the top-level environment
+  environment: ""  # empty = the top-level environment
   service:
     type: ClusterIP
     port: 8093
