@@ -69,20 +69,33 @@ type inboundStatusArgs struct {
 // skill run is exactly one request mapped to one answer (ADR 0009).
 func answer(ctx context.Context, deps Deps, ec *a2asrv.ExecutorContext) a2a.Event {
 	req, problem := parseSkillRequest(ec)
+	// The client chooses the skill id, and a problem's Detail quotes its input:
+	// spans carry an advertised id (or "unknown") and the fixed problem Title.
+	name := spanSkill(req.Skill)
+	ctx, span := otel.Tracer(tracerName).Start(ctx, "a2a.skill "+name)
+	defer span.End()
+	span.SetAttributes(attribute.String("a2a.skill", name))
 	if problem != nil {
+		span.SetStatus(codes.Error, problem.Title)
 		return reply(ec, envelope{Skill: "", Problem: problem}, problem.summary())
 	}
 
-	ctx, span := otel.Tracer(tracerName).Start(ctx, "a2a.skill "+req.Skill)
-	defer span.End()
-	span.SetAttributes(attribute.String("a2a.skill", req.Skill))
-
 	dto, problem := run(ctx, deps, req)
 	if problem != nil {
-		span.SetStatus(codes.Error, problem.Detail)
+		span.SetStatus(codes.Error, problem.Title)
 		return reply(ec, envelope{Skill: req.Skill, Problem: problem}, problem.summary())
 	}
 	return reply(ec, envelope{Skill: req.Skill, Data: dto}, dto.Summary())
+}
+
+// spanSkill is skill when the Agent Card advertises it, else "unknown".
+func spanSkill(skill string) string {
+	switch skill {
+	case skillSellerCompliance, skillInboundStatus:
+		return skill
+	default:
+		return "unknown"
+	}
 }
 
 // run dispatches one validated request to its skill.
@@ -171,7 +184,7 @@ func (d Deps) sellerCompliance(ctx context.Context, rawArgs json.RawMessage) (sk
 	}
 	v, err := d.Reads.GetSellerScorecard(ctx, args.SellerID, args.Window)
 	if err != nil {
-		return skillDTO{}, problemFromUseCase(err, lookup{what: "seller", idName: "sellerId", id: args.SellerID, window: args.Window})
+		return skillDTO{}, problemFromUseCase(ctx, err, lookup{what: "seller", idName: "sellerId", id: args.SellerID, window: args.Window})
 	}
 	dto := toScorecardDTO(v)
 	return skillDTO{Scorecard: &dto, summary: summarizeScorecard(dto)}, nil
@@ -202,7 +215,7 @@ func (d Deps) inboundStatus(ctx context.Context, rawArgs json.RawMessage) (skill
 func (d Deps) planStatus(ctx context.Context, planID string) (skillDTO, *problem) {
 	v, err := d.Reads.GetInboundPlan(ctx, planID)
 	if err != nil {
-		return skillDTO{}, problemFromUseCase(err, lookup{what: "inbound plan", idName: "planId", id: planID})
+		return skillDTO{}, problemFromUseCase(ctx, err, lookup{what: "inbound plan", idName: "planId", id: planID})
 	}
 	dto := toPlanDTO(v)
 	return skillDTO{Plan: &dto, summary: summarizePlan(dto)}, nil
@@ -211,7 +224,7 @@ func (d Deps) planStatus(ctx context.Context, planID string) (skillDTO, *problem
 func (d Deps) shipmentStatus(ctx context.Context, shipmentID string) (skillDTO, *problem) {
 	v, err := d.Reads.GetInboundShipment(ctx, shipmentID)
 	if err != nil {
-		return skillDTO{}, problemFromUseCase(err, lookup{what: "inbound shipment", idName: "shipmentId", id: shipmentID})
+		return skillDTO{}, problemFromUseCase(ctx, err, lookup{what: "inbound shipment", idName: "shipmentId", id: shipmentID})
 	}
 	dto := toShipmentDTO(v)
 	return skillDTO{Shipment: &dto, summary: summarizeShipment(dto)}, nil
@@ -232,7 +245,7 @@ type lookup struct {
 // read-only agent does not offer; its 503 is the readiness probe's, not a
 // use-case outcome.) The detail is adapter-owned text, so shared error text
 // never reaches an agent client; the 500 never leaks the internal error.
-func problemFromUseCase(err error, l lookup) *problem {
+func problemFromUseCase(ctx context.Context, err error, l lookup) *problem {
 	switch {
 	case errors.Is(err, scorecard.ErrInvalidWindow):
 		return &problem{Type: "invalid-window", Title: "The window must be 7d or 30d", Status: 400,
@@ -243,7 +256,7 @@ func problemFromUseCase(err error, l lookup) *problem {
 	case errors.Is(err, shared.ErrValidation):
 		return &problem{Type: "validation-failed", Title: "Validation failed", Status: 422, Detail: err.Error()}
 	default:
-		slog.Error("a2a skill failed", "error", logReplacer.Replace(err.Error()))
+		slog.ErrorContext(ctx, "a2a skill failed", "error", logReplacer.Replace(err.Error()))
 		return &problem{Type: "internal-error", Title: "Internal server error", Status: 500,
 			Detail: "the skill failed; see server logs (trace id in the response metadata)"}
 	}

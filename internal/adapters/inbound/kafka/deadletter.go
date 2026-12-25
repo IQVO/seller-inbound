@@ -15,6 +15,9 @@ import (
 	"time"
 
 	kafkago "github.com/segmentio/kafka-go"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/claudioed/seller-inbound/internal/adapters/kafka/producespan"
 )
 
 // DLQSuffix is appended to a consumed topic to name its dead-letter topic
@@ -113,5 +116,13 @@ func publishDeadLetter(ctx context.Context, w DeadLetterWriter, dlqTopic string,
 		kafkago.Header{Key: "x-dlq-error", Value: []byte(cause.Error())},
 		kafkago.Header{Key: "x-dlq-failed-at", Value: []byte(time.Now().UTC().Format(time.RFC3339))},
 	)
-	return writeDLQ(ctx, w, kafkago.Message{Topic: dlqTopic, Key: msg.Key, Value: msg.Value, Headers: headers})
+	out := kafkago.Message{Topic: dlqTopic, Key: msg.Key, Value: msg.Value, Headers: headers}
+	// Without a consumer span in ctx the publish stays in the message's trace.
+	if !trace.SpanContextFromContext(ctx).IsValid() {
+		ctx = producespan.Parent(ctx, msg)
+	}
+	end := producespan.Start(ctx, &out)
+	err := writeDLQ(ctx, w, out)
+	end(err)
+	return err
 }

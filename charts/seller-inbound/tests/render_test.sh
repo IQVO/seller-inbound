@@ -164,6 +164,13 @@ for owned in OTEL_SERVICE_NAME OTEL_EXPORTER_OTLP_ENDPOINT SERVICE_VERSION ENVIR
   grep -qF "extraEnv sets $owned" <<<"$err" || fail "the refusal for extraEnv $owned does not name it: $err"
 done
 
+# Every component names the same deployment environment.
+for component in mcp a2a analytics-projector analytics-reports; do
+  dep="$(helm template "$release" "$chart_dir" "${base[@]}" --set environment=staging --set mcp.enabled=true --set a2a.enabled=true \
+    --set analytics.enabled=true --set analytics.database.projectorUrl=postgres://p@h/a --show-only "templates/$component-deployment.yaml")"
+  [[ "$(env_value "$dep" ENVIRONMENT)" == "staging" ]] || fail "ENVIRONMENT of $component must follow environment"
+done
+
 # No mode, log publisher or in-memory wording is ever rendered.
 render_all="$(helm template "$release" "$chart_dir" "${base[@]}" "${everything[@]}" --set autoscaling.api.enabled=true --set ingress.enabled=true --set gatewayApi.enabled=true)"
 if grep -qE '[A-Z]_MODE' <<<"$render_all"; then fail "the render carries a *_MODE variable"; fi

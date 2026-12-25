@@ -13,10 +13,11 @@ func sanitizeLog(s string) string {
 	return strings.ReplaceAll(strings.ReplaceAll(s, "\r", ""), "\n", "")
 }
 
-// sanitizeErr is sanitizeLog for an error's text ("" for a nil error).
+// sanitizeErr is sanitizeLog for what may be said about err, never its payload
+// quoting text ("" for a nil error).
 func sanitizeErr(err error) string {
 	if err == nil {
 		return ""
 	}
-	return sanitizeLog(err.Error())
+	return sanitizeLog(describe(err))
 }
