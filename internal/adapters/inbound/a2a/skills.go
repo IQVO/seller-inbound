@@ -10,6 +10,8 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/claudioed/seller-inbound/internal/application/errdesc"
+
 	"github.com/a2aproject/a2a-go/v2/a2a"
 	"github.com/a2aproject/a2a-go/v2/a2asrv"
 	"go.opentelemetry.io/otel"
@@ -256,7 +258,7 @@ func problemFromUseCase(ctx context.Context, err error, l lookup) *problem {
 	case errors.Is(err, shared.ErrValidation):
 		return &problem{Type: "validation-failed", Title: "Validation failed", Status: 422, Detail: err.Error()}
 	default:
-		slog.ErrorContext(ctx, "a2a skill failed", "error", logReplacer.Replace(err.Error()))
+		slog.ErrorContext(ctx, "a2a skill failed", "error", logReplacer.Replace(errdesc.Safe(err)))
 		return &problem{Type: "internal-error", Title: "Internal server error", Status: 500,
 			Detail: "the skill failed; see server logs (trace id in the response metadata)"}
 	}
