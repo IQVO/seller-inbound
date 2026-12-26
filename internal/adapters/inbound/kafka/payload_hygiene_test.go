@@ -116,6 +116,9 @@ func TestAnalyticsInvalidPayloadIsDescribedByClass(t *testing.T) {
 	if len(dlq.published()) != 1 {
 		t.Fatalf("dead letters = %d", len(dlq.published()))
 	}
+	if reason := headerValue(dlq.published()[0], "x-dlq-error"); strings.Contains(reason, payloadSecret) {
+		t.Errorf("x-dlq-error = %q, want no value", reason)
+	}
 	if strings.Contains(logs.String(), payloadSecret) || !strings.Contains(logs.String(), "the event payload is invalid") {
 		t.Errorf("logs = %s", logs.String())
 	}

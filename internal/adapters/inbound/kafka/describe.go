@@ -49,7 +49,8 @@ func describeDecode(e ce.Event, dst any) error {
 }
 
 // invalidPayloadError marks an analytics event that can never be projected. Its
-// Error is the full cause (for x-dlq-error); describe reports only the class.
+// Error is the full cause; describe (logs, spans, x-dlq-error) reports only
+// the class.
 type invalidPayloadError struct{ cause error }
 
 func (e invalidPayloadError) Error() string { return e.cause.Error() }
