@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/claudioed/seller-inbound/internal/application/errdesc"
+
 	ce "github.com/cloudevents/sdk-go/v2/event"
 	"github.com/jackc/pgx/v5/pgconn"
 
@@ -81,6 +83,6 @@ func describe(err error) string {
 	case errors.Is(err, report.ErrRejected):
 		return "the analytical store rejected the event"
 	default:
-		return err.Error()
+		return errdesc.Safe(err)
 	}
 }

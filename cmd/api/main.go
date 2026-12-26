@@ -42,6 +42,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/claudioed/seller-inbound/internal/application/errdesc"
+
 	inboundhttp "github.com/claudioed/seller-inbound/internal/adapters/inbound/http"
 	"github.com/claudioed/seller-inbound/internal/adapters/outbound/telemetry"
 )
@@ -63,7 +65,7 @@ const retentionSweep = 24 * time.Hour
 
 func main() {
 	if err := run(context.Background()); err != nil {
-		slog.Error("service exited with error", "error", err)
+		slog.Error("service exited with error", "error", errdesc.Safe(err))
 		os.Exit(1)
 	}
 }

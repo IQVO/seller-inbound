@@ -6,6 +6,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/claudioed/seller-inbound/internal/application/errdesc"
+
 	"github.com/claudioed/seller-inbound/internal/application/ports"
 	"github.com/claudioed/seller-inbound/internal/application/views"
 	"github.com/claudioed/seller-inbound/internal/domain/inboundshipment"
@@ -83,7 +85,7 @@ func (s *Service) sweepPage(ctx context.Context, p overduePage) (OverdueSweep, e
 			out.Flagged++
 		case skippableOverdue(err):
 			out.Skipped++
-			s.cfg.Logger.InfoContext(ctx, "overdue sweep skipped a shipment", "shipment_id", c.ShipmentID, "reason", err.Error())
+			s.cfg.Logger.InfoContext(ctx, "overdue sweep skipped a shipment", "shipment_id", c.ShipmentID, "reason", errdesc.Safe(err))
 		default:
 			out.Skipped++
 			errs = append(errs, err)
