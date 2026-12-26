@@ -40,3 +40,4 @@ The *Status* column is copied from each ADR's own `## Status` section.
 | [0024](./0024-reserve-nodes-are-not-placement-targets.md) | Reserve nodes are not placement targets | Accepted (2026-12-04); amends 0012, 0015 and 0023 candidate rules |
 | [0025](./0025-an-overdue-in-transit-shipment-is-flagged.md) | An overdue in-transit shipment is flagged | Accepted (2026-12-13); amends 0002 and 0004; amended by 0026 |
 | [0026](./0026-a-stalled-partial-receipt-is-flagged.md) | A stalled partial receipt is flagged | Accepted (2026-12-17); amends 0002, 0004 and 0025 |
+| [0027](./0027-fleet-observability-standard-v2.md) | Fleet observability standard v2 | Accepted (2026-12-25); extends 0008 |

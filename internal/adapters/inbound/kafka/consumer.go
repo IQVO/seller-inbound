@@ -122,7 +122,8 @@ func (c *Consumer) HandleMessage(ctx context.Context, value []byte) error {
 func decodeData[T any](e ce.Event) (T, error) {
 	var v T
 	if err := e.DataAs(&v); err != nil {
-		return v, fmt.Errorf("%w: %w", errBadPayload, err)
+		// Never wrap err: the SDK's text is the whole payload.
+		return v, fmt.Errorf("%w: %w", errBadPayload, describeDecode(e, new(T)))
 	}
 	return v, nil
 }

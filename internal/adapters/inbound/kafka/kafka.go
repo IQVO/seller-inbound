@@ -257,6 +257,7 @@ func (l *consumeLoop) handleWithDeadLetter(ctx context.Context, p RetryPolicy, s
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		ctx := inSpanOf(ctx, err)
 		if errors.Is(err, errPoison) {
 			l.logger.ErrorContext(ctx, l.name+" message can never be applied; dead-lettering it without retry",
 				"error", sanitizeErr(err), "partition", msg.Partition, "offset", msg.Offset)
@@ -297,7 +298,7 @@ func (l *consumeLoop) retryUntilOK(ctx context.Context, p RetryPolicy, sleep sle
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		l.logger.ErrorContext(ctx, l.name+" "+what+" failed; retrying the same message",
+		l.logger.ErrorContext(inSpanOf(ctx, err), l.name+" "+what+" failed; retrying the same message",
 			"error", sanitizeErr(err), "partition", msg.Partition, "offset", msg.Offset,
 			"attempt", attempt, "retry_in", delay)
 		if err := sleep(ctx, delay); err != nil {

@@ -27,7 +27,7 @@ nothing from the rest of the module, and only `cmd/` wires the layers together. 
 | Inbound adapter | `internal/adapters/inbound/kafka` | The node, catalog, receipt and sourcing consumers: CloudEvents decode, dispatch on the full `type`, retry with backoff, dead-letter topic, consumer span. |
 | Inbound adapter | `internal/adapters/inbound/mcp` | The six read-only MCP tools. |
 | Inbound adapter | `internal/adapters/inbound/a2a` | The two read-only A2A skills and the Agent Card. |
-| Inbound adapter | `internal/adapters/inbound/requestlog` | The access-log middleware shared by the three routers. |
+| Observability | `internal/adapters/httpobs` | The HTTP observability chain (spans, metrics, request log) shared by every router. |
 | Outbound adapter | `internal/adapters/outbound/postgres` | pgxpool repositories, unit of work (`pgtx`), outbox repository, scorecard facts, embedded migrations. |
 | Outbound adapter | `internal/adapters/outbound/kafka` | `Encoder` (domain event to CloudEvents outbox message), `NewWriter`, `RelaySink`, `BrokerCheck` (the Kafka half of `/readyz`). |
 | Outbound adapter | `internal/adapters/outbound/outbox` | The relay loop that drains `outbox_events`. |
