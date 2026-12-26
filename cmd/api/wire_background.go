@@ -7,6 +7,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/claudioed/seller-inbound/internal/application/errdesc"
+
 	inboundhttp "github.com/claudioed/seller-inbound/internal/adapters/inbound/http"
 	inboundkafka "github.com/claudioed/seller-inbound/internal/adapters/inbound/kafka"
 	outboundkafka "github.com/claudioed/seller-inbound/internal/adapters/outbound/kafka"
@@ -45,7 +47,7 @@ func startBackground(ad adapters, rt runtimeEnv, svc *usecases.Service, logger *
 			defer close(w.done)
 			logger.Info("consumer running", "consumer", c.Name, "topic", c.Topic, "brokers", rt.brokers)
 			if err := c.Run(ctx); !errors.Is(err, context.Canceled) {
-				logger.Error("consumer stopped", "consumer", c.Name, "error", err)
+				logger.Error("consumer stopped", "consumer", c.Name, "error", errdesc.Safe(err))
 			}
 		}()
 	}
@@ -169,7 +171,7 @@ func startOutboxRelay(store outboxrelay.Store, brokers []string, logger *slog.Lo
 	kafkaSink := outboundkafka.NewRelaySink(brokers)
 	closeSink := func() {
 		if err := kafkaSink.Close(); err != nil {
-			logger.Error("kafka relay sink close failed", "error", err)
+			logger.Error("kafka relay sink close failed", "error", errdesc.Safe(err))
 		}
 	}
 	interval := parseRelayInterval(os.Getenv("OUTBOX_RELAY_INTERVAL"), logger)
@@ -183,7 +185,7 @@ func startOutboxRelay(store outboxrelay.Store, brokers []string, logger *slog.Lo
 		defer closeSink()
 		logger.Info("outbox relay running", "publisher", "kafka", "interval", interval, "max_attempts", maxAttempts, "topic", outboundkafka.TopicEvents)
 		if err := relay.Run(ctx); !errors.Is(err, context.Canceled) {
-			logger.Error("outbox relay stopped", "error", err)
+			logger.Error("outbox relay stopped", "error", errdesc.Safe(err))
 		}
 	}()
 	return w, stop, nil

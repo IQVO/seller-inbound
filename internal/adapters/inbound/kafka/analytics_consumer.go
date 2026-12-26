@@ -26,6 +26,7 @@ import (
 	"time"
 
 	kafkago "github.com/segmentio/kafka-go"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/claudioed/seller-inbound/internal/adapters/kafka/cloudevents"
 	"github.com/claudioed/seller-inbound/internal/analytics/report"
@@ -126,7 +127,7 @@ func (c *AnalyticsConsumer) HandleMessage(ctx context.Context, msg kafkago.Messa
 	event, err := toEvent(kind, evt)
 	if err != nil {
 		//dlq:deterministic toEvent is a pure decode+validation of the event bytes (DataAs, subject and required-field checks; no ctx, no I/O), so cancellation cannot produce this error and the same bytes always fail
-		return c.deadLetter(ctx, msg, err)
+		return c.deadLetter(ctx, msg, invalidPayloadError{err})
 	}
 	if _, err := c.Projection.Apply(ctx, event); err != nil {
 		if errors.Is(err, report.ErrRejected) {
@@ -163,6 +164,7 @@ func (c *AnalyticsConsumer) skipped(ctx context.Context, msg kafkago.Message, ca
 func (c *AnalyticsConsumer) deadLetter(ctx context.Context, msg kafkago.Message, cause error) error {
 	defaultLogger(c.Logger).ErrorContext(ctx, "analytics: dead-lettering a message that can never be projected",
 		"error", sanitizeErr(cause), "dlq_topic", c.DLQTopic, "partition", msg.Partition, "offset", msg.Offset)
+	markFailed(trace.SpanFromContext(ctx), cause)
 	if err := publishDeadLetter(ctx, c.DLQ, c.DLQTopic, msg, cause); err != nil {
 		return fmt.Errorf("analytics: publish to dead-letter topic %s: %w", c.DLQTopic, err)
 	}

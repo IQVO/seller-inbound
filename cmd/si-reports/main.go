@@ -29,6 +29,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/claudioed/seller-inbound/internal/application/errdesc"
+
 	"github.com/claudioed/seller-inbound/internal/adapters/inbound/reportshttp"
 	"github.com/claudioed/seller-inbound/internal/adapters/outbound/analyticsstore"
 	"github.com/claudioed/seller-inbound/internal/adapters/outbound/telemetry"
@@ -72,7 +74,7 @@ func main() {
 	err := run(ctx, os.Getenv)
 	stop()
 	if err != nil {
-		slog.Error("si-reports exited with error", "error", err)
+		slog.Error("si-reports exited with error", "error", errdesc.Safe(err))
 		os.Exit(1)
 	}
 }

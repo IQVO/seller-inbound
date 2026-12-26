@@ -8,8 +8,8 @@ description: "OpenTelemetry metrics, traces and structured logs of seller-inboun
 
 # Observability
 
-All three binaries (`cmd/api`, `cmd/mcp`, `cmd/a2a`) follow the same fleet observability standard
-([ADR 0008](/docs/adr/0008-fleet-observability-standard)): OpenTelemetry traces and metrics pushed over OTLP/gRPC to a
+All five binaries (`cmd/api`, `cmd/mcp`, `cmd/a2a`, `cmd/si-projector`, `cmd/si-reports`) follow the same fleet observability standard
+([ADR 0008](/docs/adr/0008-fleet-observability-standard), [ADR 0027](/docs/adr/0027-fleet-observability-standard-v2)): OpenTelemetry traces and metrics pushed over OTLP/gRPC to a
 Collector, JSON logs on stdout that carry `trace_id` and `span_id`, and no Prometheus scrape endpoint. Export never
 blocks boot: the gRPC exporters connect lazily, so an absent Collector costs telemetry, never availability.
 
@@ -34,8 +34,8 @@ Metrics are pushed every 15 s by a periodic reader. Traces use a batch span proc
 | Instrument | Type | Unit | Attributes | Emitted by | Source |
 | --- | --- | --- | --- | --- | --- |
 | `seller_inbound.shipment.shipped` | counter (Int64) | `{shipment}` | `outcome` = `shipped` or `rejected`; `reason` (only when rejected) = the problem slug, for example `shipment-not-labelled`, `seller-suspended`, `node-cannot-receive`, `internal-error` | `cmd/api` | `internal/adapters/outbound/telemetry/shipment_metrics.go`, `internal/application/usecases/shipment_metrics.go` |
-| `http.server.request.duration` | histogram (Float64) | `s` | `http.method`, `http.scheme`, `http.route` (chi route pattern, never the raw path); no status code | all three binaries | otelchi `metric` package, wired in `internal/adapters/inbound/http/server.go`, `cmd/mcp/router.go`, `cmd/a2a/router.go` |
-| Go runtime metrics (`go.goroutine.count`, `go.memory.used`, GC and heap series) | gauges / counters | per the OTel Go runtime instrumentation | runtime-defined | all three binaries | `runtime.Start` in `telemetry.Setup` (`go.opentelemetry.io/contrib/instrumentation/runtime`) |
+| `http.server.request.duration` | histogram (Float64) | `s` | `http.method`, `http.scheme`, `http.route` (chi route pattern, never the raw path); no status code | every HTTP server | otelchi `metric` package, wired in `internal/adapters/httpobs/observability.go` |
+| Go runtime metrics (`go.goroutine.count`, `go.memory.used`, GC and heap series) | gauges / counters | per the OTel Go runtime instrumentation | runtime-defined | every HTTP server | `runtime.Start` in `telemetry.Setup` (`go.opentelemetry.io/contrib/instrumentation/runtime`) |
 
 Explicit histogram buckets of `http.server.request.duration` (seconds): 0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25,
 0.5, 0.75, 1, 2.5, 5, 7.5, 10.
@@ -52,9 +52,12 @@ service has no custom instrument for them; the [Runbook](/docs/operations/runboo
 
 | Span | Created by | Notes |
 | --- | --- | --- |
-| Server span per HTTP request, named after the chi route pattern | `otelchi.Middleware` in the three routers | One span name per route, not per id. Mounted before the logger so log lines carry its ids. |
-| `<topic> process` (kind `CONSUMER`) | `internal/adapters/inbound/kafka/tracing.go` | Attributes `messaging.system=kafka`, `messaging.destination.name`, `messaging.operation.name=process`. Parented on the `traceparent` header of the message, a new trace when absent. An error from the handler records the error on the span. |
-| `a2a.skill <skill>` | `internal/adapters/inbound/a2a/skills.go` | Attribute `a2a.skill`. Status `Error` when the skill answers a problem. |
+| Server span per HTTP request, named after the chi route pattern | `httpobs.UseObservability` on every router | One span name per route, not per id. `/healthz` and `/readyz` have none. |
+| `<topic> process` (kind `CONSUMER`) | `internal/adapters/inbound/kafka/tracing.go` | Attributes `messaging.system=kafka`, `messaging.destination.name`, `messaging.operation.name=process`. Parented on the `traceparent` header of the message, a new trace when absent. A failure records a description of the error, never payload text. |
+| `a2a.skill <skill>` | `internal/adapters/inbound/a2a/skills.go` | Attribute `a2a.skill`. An unadvertised skill id is `unknown`; status `Error` (the problem title) when the skill answers a problem. |
+| `mcp.tool <tool>` | `internal/adapters/inbound/mcp/tracing.go` | Attribute `mcp.tool.name` (`unknown` for a tool that is not offered). Status `Error` with a fixed text. |
+| `<topic> publish` (kind `PRODUCER`) | `internal/adapters/kafka/producespan` | One per message the outbox relay or a dead-letter publish writes; its context is the message's `traceparent`. |
+| Query spans | `otelpgx` on every pool | Statement text, never bound values. Pool statistics are exported as `pgxpool.*` metrics. |
 
 Trace propagation across the outbox: when a use case appends an event, `internal/adapters/outbound/postgres/outbox_repository.go`
 injects the active span's `traceparent` into the row's headers, and the relay puts it on the Kafka message. Consumers of

@@ -108,7 +108,7 @@ type analyticsData struct {
 func toEvent(kind report.Kind, evt ce.Event) (report.Event, error) {
 	var d analyticsData
 	if err := evt.DataAs(&d); err != nil {
-		return report.Event{}, fmt.Errorf("decode %s %s data: %w", kind, evt.ID(), err)
+		return report.Event{}, fmt.Errorf("decode %s %s data: %w", kind, evt.ID(), describeDecode(evt, new(analyticsData)))
 	}
 	if kind == report.KindDemandForecastScored {
 		return toScoredEvent(d, evt)

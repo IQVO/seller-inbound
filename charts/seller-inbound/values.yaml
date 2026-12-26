@@ -190,8 +190,8 @@ otel:
   endpoint: "otel-collector.observability.svc.cluster.local:4317"
   serviceName: "seller-inbound"
 
-# ENVIRONMENT of the api: deployment.environment.name on every span, metric and
-# log of the api. (mcp.environment sets the same for the mcp component.)
+# ENVIRONMENT of every component: deployment.environment.name on every span, metric and
+# log of the api. (mcp.environment and a2a.environment override it.)
 environment: "production"
 
 # Extra env vars appended to the api container as a raw list. The chart refuses
@@ -246,7 +246,7 @@ mcp:
   # its telemetry. serviceVersion empty = the image tag (appVersion when
   # empty), like the api; set it only to override.
   serviceVersion: ""
-  environment: "dev"
+  environment: ""  # empty = the top-level environment
   service:
     type: ClusterIP
     port: 8090
@@ -292,7 +292,7 @@ a2a:
   # its telemetry. serviceVersion empty = the image tag (appVersion when
   # empty), like the api; set it only to override.
   serviceVersion: ""
-  environment: "dev"
+  environment: ""  # empty = the top-level environment
   service:
     type: ClusterIP
     port: 8093
