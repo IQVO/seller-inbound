@@ -27,6 +27,7 @@ interactions:
       useCase: Service
       triggers:
         - { kind: api, via: rest, ref: onboardSeller, actor: human:seller-operator }
+        - { kind: event, ref: com.retailnetwork.partner.partner-onboarding.partnerapplication.PartnerApplicationApproved, actor: system }
       purpose: Record that a seller account was onboarded and is ACTIVE.
       criticality: best-effort
       onFailure: outbox-retry
@@ -266,3 +267,17 @@ subscriptions:
       process: placement-advisory
       projection: DemandHeatView   # demand_heat_lines; no event raised
       purpose: Keep the item-granular demand released to each node (a re-release replaces the group's lines, a cancel removes them), summed per region by the placement advisory (ADR 0012).
+  - id: consume-partner-onboarding-application-approved-events
+    operation:
+      asset: partner-onboarding/asyncapi
+      id: publishPartnerOnboardingEvents
+      consumerOperation: receivePartnerOnboardingEvents   # this repo's apis/asyncapi.yaml
+      event:
+        channel: retailnetwork.partner-onboarding.events
+        types:
+          - com.retailnetwork.partner.partner-onboarding.partnerapplication.PartnerApplicationApproved
+    business:
+      capability: seller.account
+      process: seller-onboarding
+      useCases: [Service]   # method ApplyPartnerApplicationApproved
+      purpose: Onboard the seller account of an approved partner application with the SELLER lane (ADR 0028).

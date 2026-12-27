@@ -34,6 +34,8 @@ flowchart LR
     OS["order-sourcing<br/>topic retailnetwork.order-sourcing.events"]
     OS -->|"FulfillmentReleasedToNode, FulfillmentCancelled"| SI
     VC -->|"InboundReceiptSubmitted"| SI
+    PO["partner-onboarding<br/>topic retailnetwork.partner-onboarding.events"]
+    PO -->|"PartnerApplicationApproved"| SI
     SI -->|"Labelled, Shipped, Received<br/>topic retailnetwork.seller-inbound.events"| VC2
     SI -->|"InboundShipmentShipped"| NP
     SI -->|"SellerSuspended, SellerReinstated"| OA
@@ -48,9 +50,9 @@ Source: `internal/adapters/inbound/kafka/consumers.go`, `internal/adapters/outbo
 
 ## Upstream: what seller-inbound consumes
 
-Four consumers run in `cmd/api`, each under a mandatory stable consumer group ([Runbook](/docs/operations/runbook)); they
-read all eleven consumed types in `apis/asyncapi.yaml` (node-topology 5, offer-availability 3, vendor-connectivity 1,
-order-sourcing 2; [ADR 0016](/docs/adr/0016-start-the-order-sourcing-consumer)).
+Five consumers run in `cmd/api`, each under a mandatory stable consumer group ([Runbook](/docs/operations/runbook)); they
+read all twelve consumed types in `apis/asyncapi.yaml` (node-topology 5, offer-availability 3, vendor-connectivity 1,
+order-sourcing 2, partner-onboarding 1; [ADR 0016](/docs/adr/0016-start-the-order-sourcing-consumer)).
 Each message is claimed in `processed_events` by its CloudEvents id in the same transaction as its effect, so delivery
 is at-least-once with an atomic effect.
 
@@ -60,11 +62,12 @@ is at-least-once with an atomic effect.
 | offer-availability | `retailnetwork.offer-availability.events` | `com.retailnetwork.commerce.offer-availability.catalogitem.CatalogItemPackagingDeclared`, `CatalogItemPackLevelRetired`; `com.retailnetwork.commerce.offer-availability.listing.ListingAvailabilityChanged` | Packaging events are folded into `catalog_pack_levels` (item, level, GTIN, units per pack, active flag); `ListingAvailabilityChanged` into `listing_availability` (latest availability per item and node, the availability half of the placement `DemandHeatView`, [ADR 0012](/docs/adr/0012-the-placement-advisory)). |
 | vendor-connectivity | `retailnetwork.vendor-connectivity.events` | `com.retailnetwork.partner.vendor-connectivity.inboundreceipt.InboundReceiptSubmitted` | Applied to the shipment: closes it and records discrepancies and compliance violations ([Use cases](/docs/ddd/use-cases)). |
 | order-sourcing | `retailnetwork.order-sourcing.events` | `com.retailnetwork.commerce.order-sourcing.assignment.FulfillmentReleasedToNode`, `FulfillmentCancelled` | A release replaces its assignment group's rows in `demand_heat_lines` (the demand half of the placement `DemandHeatView`, [ADR 0012](/docs/adr/0012-the-placement-advisory)); a cancel deletes them. Extra fields of a merged release (`members`, per-line `assignmentId`, `ownerRef`) are ignored. |
+| partner-onboarding | `retailnetwork.partner-onboarding.events` | `com.retailnetwork.partner.partner-onboarding.partnerapplication.PartnerApplicationApproved` | With the `SELLER` lane, onboards the seller `id=partnerId`, `name=legalName` and publishes `SellerOnboarded`; an existing account is left unchanged ([ADR 0028](/docs/adr/0028-an-approved-partner-application-onboards-the-seller)) |
 
 Payloads are decoded tolerantly: unknown fields are ignored, and a type this consumer has no handler for is committed
 past without a log line.
 
-**Failure behaviour (all four consumers).** The offset is committed only after the effect committed. A transient
+**Failure behaviour (all five consumers).** The offset is committed only after the effect committed. A transient
 failure (database error) is retried with capped exponential backoff, 200 ms doubling to 5 s, up to 5 attempts, then the
 message goes to `<topic>.dlq` with the headers `x-dlq-source-topic`, `x-dlq-source-partition`, `x-dlq-source-offset`,
 `x-dlq-error` and `x-dlq-failed-at`. A message that can never be applied is dead-lettered at once: not a valid

@@ -16,7 +16,7 @@ The *Status* column is copied from each ADR's own `## Status` section.
 | --- | --- | --- |
 | [0001](./0001-seller-inbound-bounded-context.md) | Seller Inbound is a bounded context of the retail network | Accepted (bootstrap) |
 | [0002](./0002-aggregates-and-invariants.md) | SellerAccount, InboundPlan and InboundShipment: aggregates, invariants and the assumptions the model left open | Accepted (2026-10-24) |
-| [0003](./0003-consumed-contracts-and-local-read-models.md) | Consumed contracts and local read models | Accepted (2026-10-24); amended by ADR 0016 |
+| [0003](./0003-consumed-contracts-and-local-read-models.md) | Consumed contracts and local read models | Accepted (2026-10-24); amended by ADR 0016 and 0028 |
 | [0004](./0004-cloudevents-envelope-and-type-catalogue.md) | CloudEvents envelope and type catalogue | Accepted (2026-10-24) |
 | [0005](./0005-seller-compliance-scorecard.md) | Seller compliance scorecard (informational) | Accepted (2026-10-24) |
 | [0006](./0006-read-only-mcp-server.md) | A read-only MCP server | Accepted (2026-10-25) |
@@ -41,3 +41,4 @@ The *Status* column is copied from each ADR's own `## Status` section.
 | [0025](./0025-an-overdue-in-transit-shipment-is-flagged.md) | An overdue in-transit shipment is flagged | Accepted (2026-12-13); amends 0002 and 0004; amended by 0026 |
 | [0026](./0026-a-stalled-partial-receipt-is-flagged.md) | A stalled partial receipt is flagged | Accepted (2026-12-17); amends 0002, 0004 and 0025 |
 | [0027](./0027-fleet-observability-standard-v2.md) | Fleet observability standard v2 | Accepted (2026-12-25); extends 0008 |
+| [0028](./0028-an-approved-partner-application-onboards-the-seller.md) | An approved partner application onboards the seller | Accepted (2026-12-27); amends 0003 |

@@ -151,6 +151,9 @@ config:
   catalogConsumerGroup: ""           # CATALOG_CONSUMER_GROUP (offer-availability packaging events)
   receiptConsumerGroup: ""           # RECEIPT_CONSUMER_GROUP (vendor-connectivity receipt events)
   sourcingConsumerGroup: ""          # SOURCING_CONSUMER_GROUP (order-sourcing release/cancel events, ADR 0016)
+  # APPLICATION_CONSUMER_GROUP (partner-onboarding approvals, ADR 0028). Has a
+  # default so existing deployment values keep rendering; never empty.
+  applicationConsumerGroup: "seller-inbound-application"
 
   # The network's own GS1 company prefix (6 to 11 digits) the SSCCs it issues are
   # built from. REQUIRED, no default.

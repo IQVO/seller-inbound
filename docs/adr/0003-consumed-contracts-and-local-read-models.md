@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-10-24). Amended by [ADR 0016](./0016-start-the-order-sourcing-consumer.md) (a fourth consumer group variable).
+Accepted (2026-10-24). Amended by [ADR 0016](./0016-start-the-order-sourcing-consumer.md) (a fourth consumer group variable) and by [ADR 0028](./0028-an-approved-partner-application-onboards-the-seller.md) (partner-onboarding, a fifth consumer).
 
 ## Context
 

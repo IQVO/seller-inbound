@@ -17,6 +17,7 @@ flowchart TB
     NT["node-topology"]
     OA["offer-availability"]
     OS["order-sourcing"]
+    PO["partner-onboarding"]
     SI["seller-inbound"]
     VC["vendor-connectivity"]
     NP["node-performance"]
@@ -26,6 +27,7 @@ flowchart TB
     OA -->|"evt CatalogPackagingView"| SI
     OS -->|"evt FulfillmentReleasedToNode,<br/>FulfillmentCancelled"| SI
     VC -->|"evt InboundReceiptSubmitted"| SI
+    PO -->|"evt PartnerApplicationApproved"| SI
     SI -->|"evt InboundShipmentLabelled,<br/>Shipped, Received"| VC
     SI -->|"evt InboundShipmentShipped"| NP
 ```
@@ -72,6 +74,7 @@ at pack time; the receipt side only records).
 | `node-topology` | event | `NodeRegistered`, `NodeOperationalProfileDeclared`, `NodeActivated`, `NodeSuspended`, `NodeRetired` | Kafka `retailnetwork.node-topology.events` | Conformist |
 | `offer-availability` | event | `CatalogItemPackagingDeclared`, `CatalogItemPackLevelRetired`, `ListingAvailabilityChanged` | Kafka `retailnetwork.offer-availability.events` | Conformist |
 | `order-sourcing` | event | `FulfillmentReleasedToNode`, `FulfillmentCancelled` | Kafka `retailnetwork.order-sourcing.events` | Conformist |
+| `partner-onboarding` | event | `PartnerApplicationApproved` | Kafka `retailnetwork.partner-onboarding.events` | Conformist |
 
 All write routes take an `Idempotency-Key`. No authentication, as in every other context of the fleet.
 
