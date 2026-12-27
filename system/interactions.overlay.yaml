@@ -270,7 +270,7 @@ subscriptions:
   - id: consume-partner-onboarding-application-approved-events
     operation:
       asset: partner-onboarding/asyncapi
-      id: publishPartnerOnboardingEvents
+      id: publishPartnerApplicationEvents
       consumerOperation: receivePartnerOnboardingEvents   # this repo's apis/asyncapi.yaml
       event:
         channel: retailnetwork.partner-onboarding.events
