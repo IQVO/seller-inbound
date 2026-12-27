@@ -20,11 +20,13 @@ flowchart LR
     OA["offer-availability<br/>Supporting"]
     VC["vendor-connectivity<br/>Supporting"]
     OS["order-sourcing<br/>Core"]
+    PO["partner-onboarding<br/>Supporting"]
     SI["seller-inbound<br/>Supporting"]
     NT -->|"U to D: CF<br/>Kafka node events"| SI
     OA -->|"U to D: CF<br/>Kafka catalog, packaging<br/>and listing availability"| SI
     VC -->|"U to D: C/S<br/>Kafka InboundReceiptSubmitted"| SI
     OS -->|"U to D: CF<br/>Kafka FulfillmentReleasedToNode,<br/>FulfillmentCancelled"| SI
+    PO -->|"U to D: CF<br/>Kafka PartnerApplicationApproved"| SI
 ```
 
 Source: `internal/adapters/inbound/kafka/consumers.go` (topics and types consumed).
@@ -62,6 +64,7 @@ read-only MCP server and A2A agent ([API reference](/docs/api-reference)); they 
 | `node-topology` | U → D | Conformist | Kafka `retailnetwork.node-topology.events` | `NodeRegistered`, `NodeOperationalProfileDeclared`, `NodeActivated`, `NodeSuspended`, `NodeRetired` | A node's status, capabilities and inbound limits are node-topology's facts. Kept in `node_inbound_views`. |
 | `offer-availability` | U → D | Conformist | Kafka `retailnetwork.offer-availability.events` | `CatalogItemPackagingDeclared`, `CatalogItemPackLevelRetired`, `ListingAvailabilityChanged` | The packaging hierarchy and its GTINs are the catalogue's. Kept in `catalog_pack_levels`. `ListingAvailabilityChanged` is kept in `listing_availability`, the availability half of the placement `DemandHeatView` ([ADR 0012](/docs/adr/0012-the-placement-advisory)). |
 | `order-sourcing` | U → D | Conformist | Kafka `retailnetwork.order-sourcing.events` | `FulfillmentReleasedToNode`, `FulfillmentCancelled` | A release is the observed demand and a cancel withdraws it; they are order-sourcing's facts. Kept in `demand_heat_lines` ([ADR 0016](/docs/adr/0016-start-the-order-sourcing-consumer)). |
+| `partner-onboarding` | U → D | Conformist | Kafka `retailnetwork.partner-onboarding.events` | `PartnerApplicationApproved` | Who may join the network is decided there; an approval for the seller lane creates the account here ([ADR 0028](/docs/adr/0028-an-approved-partner-application-onboards-the-seller)). |
 | `vendor-connectivity` | U → D (SI downstream) | Customer/Supplier | Kafka `retailnetwork.vendor-connectivity.events` | `InboundReceiptSubmitted` | The receipt shape is the published language; seller-inbound states what it needs. |
 | `vendor-connectivity` | U → D (SI upstream) | Customer/Supplier | Kafka `retailnetwork.seller-inbound.events` | `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived` | The Vendor API needs the manifest and the closing status; seller-inbound publishes what it needs. |
 | `offer-availability` | U → D (SI upstream) | Conformist (offer-availability conforms) | Kafka `retailnetwork.seller-inbound.events` | `SellerSuspended`, `SellerReinstated`, `InboundShipmentReceived` | A suspended seller's listings must not stay live (G48, ADR 0013); offer-availability suppresses and restores them. Received seller stock becomes owner-scoped listings from `received` (G51, ADR 0014). |

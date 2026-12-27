@@ -32,10 +32,11 @@ is always on (`replicaCount: 1`, HPA off by default). Three are optional and off
   `Idempotency-Key` header (24h replay of a stored answer; a RETRYABLE refusal releases its key, ADR 0018).
 - Transactional outbox relay draining `outbox_events` to Kafka
   (`internal/adapters/outbound/outbox/relay.go`).
-- Four Kafka consumers: node (`retailnetwork.node-topology.events`), catalog
+- Five Kafka consumers: node (`retailnetwork.node-topology.events`), catalog
   (`retailnetwork.offer-availability.events`), receipt
   (`retailnetwork.vendor-connectivity.events`), sourcing
-  (`retailnetwork.order-sourcing.events`) - `internal/adapters/inbound/kafka/consumers.go`,
+  (`retailnetwork.order-sourcing.events`), application
+  (`retailnetwork.partner-onboarding.events`) - `internal/adapters/inbound/kafka/consumers.go`,
   started in `startBackground` (`cmd/api/wire_background.go`).
 - One loop: a 24h retention sweeper for expired idempotency keys (`startBackground` in
   `cmd/api/wire_background.go`).
@@ -52,7 +53,7 @@ the orchestrator restarts it (`watchWorkers`); it never sits "alive" with a dead
   migrations key is `optional: true`, the binary falls back to `DATABASE_URL`).
   Embedded migrations run at boot with backoff (`internal/bootretry`). The SSCC serial is
   the Postgres sequence `sscc_serial_seq`.
-- **Kafka** - `KAFKA_BROKERS` (required): relay sink, the four consumers, `/readyz`.
+- **Kafka** - `KAFKA_BROKERS` (required): relay sink, the five consumers, `/readyz`.
   Topics are auto-created by the first writer (`AllowAutoTopicCreation: true`,
   `internal/adapters/outbound/kafka/writer.go`). Publishes
   `retailnetwork.seller-inbound.events` and `retailnetwork.seller-inbound.analytics`
@@ -95,6 +96,7 @@ each `cmd/api` variable maps 1:1 to a `values.yaml` `config.*` key rendered into
 | `CATALOG_CONSUMER_GROUP` | `config.catalogConsumerGroup` | required (offer-availability packaging) |
 | `RECEIPT_CONSUMER_GROUP` | `config.receiptConsumerGroup` | required (vendor-connectivity receipts) |
 | `SOURCING_CONSUMER_GROUP` | `config.sourcingConsumerGroup` | required (order-sourcing release and cancel, ADR 0016) |
+| `APPLICATION_CONSUMER_GROUP` | `config.applicationConsumerGroup` | required, chart default `seller-inbound-application` (approved partner applications, ADR 0028) |
 | `SSCC_COMPANY_PREFIX` | `config.ssccCompanyPrefix` | required, the network's GS1 company prefix, 6 to 11 digits |
 | `SSCC_EXTENSION_DIGIT` | `config.ssccExtensionDigit` | `0`; a single digit 0..9 (ADR 0002 A5) |
 | `EVENT_PUBLISHER` | `config.eventPublisher` | `kafka` only; anything else is a boot error |
@@ -124,6 +126,7 @@ narrows the primary key from `(route, key)` to `(key)`. Migration `0004` adds th
 | `retailnetwork.offer-availability.events` | consumed (packaging levels and `ListingAvailabilityChanged`) | catalog consumer | `CATALOG_CONSUMER_GROUP` |
 | `retailnetwork.vendor-connectivity.events` | consumed | receipt consumer | `RECEIPT_CONSUMER_GROUP` |
 | `retailnetwork.order-sourcing.events` | consumed (`FulfillmentReleasedToNode`, `FulfillmentCancelled`) | sourcing consumer | `SOURCING_CONSUMER_GROUP` |
+| `retailnetwork.partner-onboarding.events` | consumed (`PartnerApplicationApproved`) | application consumer (joins once the topic exists) | `APPLICATION_CONSUMER_GROUP` |
 | `retailnetwork.seller-inbound.events` | published by the relay | outbox relay | n/a |
 | `retailnetwork.seller-inbound.analytics` | published by the relay | outbox relay | n/a |
 | `<topic>.dlq` | published on poison messages | each consumer | n/a |
@@ -173,7 +176,7 @@ consumer started before its topic exists is never handed the partition).
   re-arm it with attempts = 0 after fixing the cause` once at ERROR (`relay.go`,
   `AttemptCapReachedMsg`). Later rows are NOT blocked. Re-arm after fixing the cause:
   `UPDATE outbox_events SET attempts = 0 WHERE id = <id>;`
-- **Consumer lag or retry logs.** The four consumed topics belong to their producers;
+- **Consumer lag or retry logs.** The five consumed topics belong to their producers;
   if a producer has not written yet, its topic does not exist and the consumer only logs
   reader retries; once the topic exists, restart the pod (see the topics section: a group
   consumer started before its topic never picks it up). A transient handler failure retries the SAME message with

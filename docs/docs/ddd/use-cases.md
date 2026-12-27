@@ -48,6 +48,7 @@ Source: `internal/application/usecases/{sellers,plans,shipments,scorecard,consum
 | `ComputePlacementPlan` | `POST /placement-plans` | `PlacementPlanSuggested` |
 | `AcceptPlacementPlan` | `POST /placement-plans/{planId}/acceptances` | none |
 | `ApplyInboundReceipt` | `InboundReceiptSubmitted` on Kafka | `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`, `InboundShipmentReceived` |
+| `ApplyPartnerApplicationApproved` | partner-onboarding `PartnerApplicationApproved` with the `SELLER` lane (ADR 0028) | `SellerOnboarded` (none when the account exists) |
 | `ApplyNodeRegistered`, `ApplyNodeProfileDeclared`, `ApplyNodeActivated`, `ApplyNodeSuspended`, `ApplyNodeRetired` | node-topology events | none (updates `node_inbound_views`) |
 | `ApplyPackagingDeclared`, `ApplyPackLevelRetired` | offer-availability events | none (updates `catalog_pack_levels`) |
 | `ApplyListingAvailabilityChanged` | offer-availability `ListingAvailabilityChanged` | none (updates `listing_availability`) |
@@ -201,6 +202,12 @@ each claimed in `processed_events` by the CloudEvents id:
 
 The two order-sourcing use cases are read by the fourth consumer `cmd/api` starts
 ([ADR 0016](/docs/adr/0016-start-the-order-sourcing-consumer)); see [Integration](/docs/ecosystem/integration).
+
+### Onboarding from an approved application
+
+`ApplyPartnerApplicationApproved` (policy OnboardSellerOnApproval, [ADR 0028](/docs/adr/0028-an-approved-partner-application-onboards-the-seller)) claims the CloudEvents id,
+creates the seller `id=partnerId`, `name=legalName` and appends `SellerOnboarded` in one transaction. An existing
+account is left unchanged and logged; invalid data is dead-lettered.
 
 ## Queries
 
