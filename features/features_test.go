@@ -65,6 +65,7 @@ type world struct {
 	nodes  *inboundkafka.Consumer
 	catalg *inboundkafka.Consumer
 	receip *inboundkafka.Consumer
+	applic *inboundkafka.Consumer
 
 	status int
 	body   []byte
@@ -91,6 +92,7 @@ func newWorld() *world {
 	w.nodes = &inboundkafka.Consumer{Name: "node", Topic: "nodes", Handlers: inboundkafka.NodeHandlers(w.svc), Logger: logger}
 	w.catalg = &inboundkafka.Consumer{Name: "catalog", Topic: "catalog", Handlers: inboundkafka.CatalogHandlers(w.svc), Logger: logger}
 	w.receip = &inboundkafka.Consumer{Name: "receipt", Topic: "receipts", Handlers: inboundkafka.ReceiptHandlers(w.svc, logger), Logger: logger, DLQ: &recordingDLQ{}}
+	w.applic = &inboundkafka.Consumer{Name: "application", Topic: "applications", Handlers: inboundkafka.ApplicationHandlers(w.svc, logger), Logger: logger, DLQ: &recordingDLQ{}}
 	w.server = httptest.NewServer(inboundhttp.NewRouter(&inboundhttp.Server{Service: w.svc}, slog.New(slog.DiscardHandler), ""))
 	return w
 }
@@ -107,6 +109,7 @@ func InitializeScenario(sc *godog.ScenarioContext) {
 	registerThen(sc, w)
 	registerRuleSteps(sc, w)
 	registerPerformanceSteps(sc)
+	registerApplicationSteps(sc, w)
 }
 
 // --- helpers -----------------------------------------------------------------

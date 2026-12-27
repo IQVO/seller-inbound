@@ -23,7 +23,7 @@ info:
 
     **Published.** Fifteen types. `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `InboundShipmentArrivalOverdue`, `PlacementPlanSuggested`, `FastAssortmentSuggested`, `SellerSuspended` and `SellerReinstated` go ONLY to `retailnetwork.seller-inbound.events` (the seller status events are integration facts since ADR 0013); the other seven (`SellerOnboarded`, `InboundPlanConfirmed`, `InboundPlacementConfirmed`, `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`, `DemandForecastScored`, `SellerItemCoverChanged`) go ONLY to `retailnetwork.seller-inbound.analytics` (the model marks them analytics only). Every event leaves through a **transactional outbox**: the aggregate row and the already-encoded events are written in ONE database transaction and an always-on relay drains them to Kafka (at-least-once; the CloudEvents `id` is stored with the outbox row, so a retry republishes the same `id`).
 
-    **Consumed.** Eleven types from four producers (ADR 0003, ADR 0012): node-topology `NodeRegistered`, `NodeOperationalProfileDeclared`, `NodeActivated`, `NodeSuspended`, `NodeRetired` (local NodeInboundView); offer-availability `CatalogItemPackagingDeclared`, `CatalogItemPackLevelRetired` (local CatalogPackagingView), `ListingAvailabilityChanged` (DemandHeatView, the declared-availability half); order-sourcing `FulfillmentReleasedToNode`, `FulfillmentCancelled` (DemandHeatView, the demand half); vendor-connectivity `InboundReceiptSubmitted`. Each is deduplicated on the CloudEvents `id` in the `processed_events` inbox table and dispatched on the full `type`; a message that is not a valid CloudEvents 1.0 envelope is skipped with a WARN and a type this context does not act on is ignored (both are committed past). `data` is decoded tolerantly (unknown fields are ignored). Offsets are committed only after the handler succeeded; a transient failure retries the same message with capped exponential backoff, and a payload that can never be applied (a value the domain refuses, a forbidden transition, an unknown shipment) or an exhausted retry budget is dead-lettered to `<topic>.dlq` with the headers `x-dlq-source-topic`, `x-dlq-source-partition`, `x-dlq-source-offset`, `x-dlq-error` and `x-dlq-failed-at`. The consumed `data` below lists only the fields this context relies on. There are no synchronous calls to any neighbour.
+    **Consumed.** Twelve types from five producers (ADR 0003, ADR 0012, ADR 0028): partner-onboarding `PartnerApplicationApproved` (with the `SELLER` lane it onboards the seller `id=partnerId`, `name=legalName` and publishes SellerOnboarded; an account that already exists is left unchanged); node-topology `NodeRegistered`, `NodeOperationalProfileDeclared`, `NodeActivated`, `NodeSuspended`, `NodeRetired` (local NodeInboundView); offer-availability `CatalogItemPackagingDeclared`, `CatalogItemPackLevelRetired` (local CatalogPackagingView), `ListingAvailabilityChanged` (DemandHeatView, the declared-availability half); order-sourcing `FulfillmentReleasedToNode`, `FulfillmentCancelled` (DemandHeatView, the demand half); vendor-connectivity `InboundReceiptSubmitted`. Each is deduplicated on the CloudEvents `id` in the `processed_events` inbox table and dispatched on the full `type`; a message that is not a valid CloudEvents 1.0 envelope is skipped with a WARN and a type this context does not act on is ignored (both are committed past). `data` is decoded tolerantly (unknown fields are ignored). Offsets are committed only after the handler succeeded; a transient failure retries the same message with capped exponential backoff, and a payload that can never be applied (a value the domain refuses, a forbidden transition, an unknown shipment) or an exhausted retry budget is dead-lettered to `<topic>.dlq` with the headers `x-dlq-source-topic`, `x-dlq-source-partition`, `x-dlq-source-offset`, `x-dlq-error` and `x-dlq-failed-at`. The consumed `data` below lists only the fields this context relies on. There are no synchronous calls to any neighbour.
 
     **Envelope (mandatory).** CloudEvents 1.0, structured content mode, Kafka header `content-type: application/cloudevents+json; charset=UTF-8`. `specversion`, `id`, `source` (`/retailnetwork/seller-inbound`), `type`, `subject` (the aggregate root id: `sellerId`, `planId` or `shipmentId`), `time`, `datacontenttype` (`application/json`) and `dataschema` (`urn:retailnetwork:seller-inbound:<stream>:<EventName>:v1`, stream `events` or `analytics`) are all required. Kafka key = the subject, so one shipment's events stay ordered on one partition. Type = `com.retailnetwork.partner.seller-inbound.<entity>.<EventName>` with entity `seller`, `inboundplan`, `inboundshipment` or `placementplan`.
 
@@ -121,6 +121,13 @@ channels:
         $ref: '#/components/messages/FulfillmentReleasedToNode'
       FulfillmentCancelled:
         $ref: '#/components/messages/FulfillmentCancelled'
+  partnerOnboardingEvents:
+    address: retailnetwork.partner-onboarding.events
+    title: partner-onboarding integration topic
+    description: The partner-onboarding integration topic, consumed under the mandatory consumer group `APPLICATION_CONSUMER_GROUP` (ADR 0028). The group joins only once the topic exists. Types other than PartnerApplicationApproved are ignored.
+    messages:
+      PartnerApplicationApproved:
+        $ref: '#/components/messages/PartnerApplicationApproved'
 operations:
   publishSellerInboundEvents:
     action: send
@@ -214,6 +221,17 @@ operations:
     messages:
     - $ref: '#/channels/orderSourcingEvents/messages/FulfillmentReleasedToNode'
     - $ref: '#/channels/orderSourcingEvents/messages/FulfillmentCancelled'
+  receivePartnerOnboardingEvents:
+    action: receive
+    title: Receive partner-onboarding events
+    summary: Receive partner-onboarding events this context relies on.
+    description: 'Consumes PartnerApplicationApproved (Conformist, ADR 0028): when `lanes` has SELLER, onboards the seller with `sellerId` = `partnerId` and `name` = `legalName`, publishing SellerOnboarded; inbox claim, account and outbox row are one transaction. An existing account is left unchanged (WARN). Invalid data is dead-lettered.'
+    tags:
+    - name: seller-inbound
+    channel:
+      $ref: '#/channels/partnerOnboardingEvents'
+    messages:
+    - $ref: '#/channels/partnerOnboardingEvents/messages/PartnerApplicationApproved'
 components:
   messages:
     SellerOnboarded:
@@ -1123,6 +1141,36 @@ components:
                 qtyEaches: 10
               complianceCodes:
               - CARTON_CRUSHED
+    PartnerApplicationApproved:
+      name: PartnerApplicationApproved
+      title: A partner application was approved
+      summary: A network partner manager approved a partner application.
+      description: Consumed. `type` = `com.retailnetwork.partner.partner-onboarding.partnerapplication.PartnerApplicationApproved`; subject and key = the aggregate root id. Only the fields below are relied on;
+        unknown fields are ignored.
+      contentType: application/cloudevents+json
+      tags:
+      - name: seller-inbound
+      payload:
+        $ref: '#/components/schemas/PartnerApplicationApprovedIn'
+      examples:
+      - name: partnerApplicationApproved
+        summary: An application for the seller lane was approved.
+        payload:
+          specversion: '1.0'
+          id: 4b7e1f2a-6c3d-4a58-9e10-2d5f8b7c9a31
+          source: /retailnetwork/partner-onboarding
+          type: com.retailnetwork.partner.partner-onboarding.partnerapplication.PartnerApplicationApproved
+          subject: app-0f3a91
+          time: '2026-10-24T13:00:00Z'
+          datacontenttype: application/json
+          dataschema: urn:retailnetwork:partner-onboarding:events:PartnerApplicationApproved:v1
+          data:
+            applicationId: app-0f3a91
+            partnerId: acme-goods
+            legalName: Acme Goods
+            lanes:
+            - SELLER
+            approvedAt: '2026-10-24T13:00:00Z'
   schemas:
     CloudEventEnvelope:
       type: object
@@ -2171,6 +2219,32 @@ components:
               retiredAt:
                 type: string
                 format: date-time
+    PartnerApplicationApprovedIn:
+      allOf:
+      - $ref: '#/components/schemas/CloudEventEnvelope'
+      - type: object
+        properties:
+          data:
+            type: object
+            required:
+            - partnerId
+            - legalName
+            - lanes
+            properties:
+              partnerId:
+                type: string
+                pattern: ^[A-Za-z0-9._-]{1,64}$
+              legalName:
+                type: string
+                maxLength: 120
+              lanes:
+                type: array
+                minItems: 1
+                items:
+                  type: string
+                  enum:
+                  - SELLER
+                  - VENDOR
     InboundReceiptSubmittedIn:
       allOf:
       - $ref: '#/components/schemas/CloudEventEnvelope'
