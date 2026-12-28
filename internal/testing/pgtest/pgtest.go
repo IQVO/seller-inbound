@@ -195,6 +195,25 @@ func OutboxRowState(t *testing.T, pool *pgxpool.Pool, id int64) (attempts int, l
 	return attempts, lastErr, published
 }
 
+// Count returns the single integer query answers, for tests of packages that
+// only reach Postgres through this helper.
+func Count(t *testing.T, pool *pgxpool.Pool, query string, args ...any) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(context.Background(), query, args...).Scan(&n); err != nil {
+		t.Fatalf("%s: %v", query, err)
+	}
+	return n
+}
+
+// Exec runs one statement, failing the test on error.
+func Exec(t *testing.T, pool *pgxpool.Pool, sql string) {
+	t.Helper()
+	if _, err := pool.Exec(context.Background(), sql); err != nil {
+		t.Fatalf("%s: %v", sql, err)
+	}
+}
+
 // Shutdown terminates the shared container; call it from TestMain.
 func Shutdown() {
 	if container != nil {

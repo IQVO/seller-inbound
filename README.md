@@ -48,7 +48,7 @@ In-tree decisions: [docs/adr/](docs/adr/index.md).
 Hexagonal / ports & adapters. Dependencies point inward only:
 
 ```
-cmd/api/                     composition root: seller REST API + outbox relay + the four
+cmd/api/                     composition root: seller REST API + outbox relay + the five
                              Kafka consumers + the retention loop, on real Postgres and
                              real Kafka (no in-memory mode, no log sink, no consumer off)
 cmd/mcp/                     read-only MCP server (Streamable HTTP on /mcp)
@@ -68,7 +68,7 @@ internal/
   adapters/
     inbound/http/            chi handlers, RFC 9457 problem mapping, idempotency middleware
     inbound/kafka/           node-topology, offer-availability, vendor-connectivity and
-                             order-sourcing consumers
+                             order-sourcing and partner-onboarding consumers
     inbound/mcp/             the six read-only MCP tools
     inbound/a2a/             the two read-only A2A skills
     inbound/requestlog/      the request log line
@@ -99,7 +99,7 @@ com.retailnetwork.partner.seller-inbound.inboundshipment.InboundShipmentShipped
 com.retailnetwork.partner.seller-inbound.seller.SellerOnboarded
 ```
 
-Specified in `apis/asyncapi.yaml` — fifteen published and eleven consumed event types (counted from its `send` and `receive` operations):
+Specified in `apis/asyncapi.yaml` — fifteen published and twelve consumed event types (counted from its `send` and `receive` operations):
 
 | Topic | Direction | Messages |
 |---|---|---|
@@ -110,8 +110,9 @@ Specified in `apis/asyncapi.yaml` — fifteen published and eleven consumed even
 | `retailnetwork.offer-availability.events` | consumes (`CATALOG_CONSUMER_GROUP`) | `CatalogItemPackagingDeclared`, `CatalogItemPackLevelRetired`, `ListingAvailabilityChanged` (availability half of the placement `DemandHeatView`, ADR 0012) |
 | `retailnetwork.vendor-connectivity.events` | consumes (`RECEIPT_CONSUMER_GROUP`) | `InboundReceiptSubmitted` (the carton-level receipt that closes a shipment) |
 | `retailnetwork.order-sourcing.events` | consumes (`SOURCING_CONSUMER_GROUP`) | `FulfillmentReleasedToNode`, `FulfillmentCancelled` (demand half of the placement `DemandHeatView`, ADR 0012, ADR 0016) |
+| `retailnetwork.partner-onboarding.events` | consumes (`APPLICATION_CONSUMER_GROUP`) | `PartnerApplicationApproved` (with the `SELLER` lane it onboards the seller, [ADR 0028](docs/adr/0028-an-approved-partner-application-onboards-the-seller.md)) |
 
-All eleven consumed types are read by the four consumers `cmd/api` starts (`cmd/api/wire_background.go`, [ADR 0016](docs/adr/0016-start-the-order-sourcing-consumer.md)). A `kafka-go` group consumer that starts before its topic exists never picks it up later, so restart the pod after `retailnetwork.order-sourcing.events` exists (fleet gap row 45).
+All twelve consumed types are read by the five consumers `cmd/api` starts (`cmd/api/wire_background.go`, [ADR 0016](docs/adr/0016-start-the-order-sourcing-consumer.md)). A `kafka-go` group consumer that starts before its topic exists never picks it up later, so restart the pod after `retailnetwork.order-sourcing.events` exists (fleet gap row 45).
 
 `PlacementPlanSuggested` is analytics-only today: it goes to the events topic so a consumer could subscribe later without a topic change, but no consumer of it is evidenced in this repository (ADR 0012, `streamFor` in `internal/adapters/outbound/kafka/encoder.go`). Whether it keeps no operational consumer beyond v1 is an open decision, not settled here.
 
@@ -128,6 +129,7 @@ export NODE_CONSUMER_GROUP=seller-inbound-node
 export CATALOG_CONSUMER_GROUP=seller-inbound-catalog
 export RECEIPT_CONSUMER_GROUP=seller-inbound-receipt
 export SOURCING_CONSUMER_GROUP=seller-inbound-sourcing
+export APPLICATION_CONSUMER_GROUP=seller-inbound-application
 export SSCC_COMPANY_PREFIX=1234567          # the network's GS1 company prefix, 6-11 digits
 go run ./cmd/api                            # migrations run at boot; REST on :8080
 ```
@@ -147,6 +149,7 @@ go run ./cmd/api                            # migrations run at boot; REST on :8
 | `CATALOG_CONSUMER_GROUP` | **required** | Stable group id of the offer-availability consumer |
 | `RECEIPT_CONSUMER_GROUP` | **required** | Stable group id of the vendor-connectivity consumer |
 | `SOURCING_CONSUMER_GROUP` | **required** | Stable group id of the order-sourcing consumer (feeds `demand_heat_lines`) |
+| `APPLICATION_CONSUMER_GROUP` | **required** | Stable group id of the partner-onboarding consumer (chart default `seller-inbound-application`) |
 | `SSCC_COMPANY_PREFIX` | **required** | The network's GS1 company prefix, 6 to 11 digits |
 | `SSCC_EXTENSION_DIGIT` | `0` | SSCC extension digit 0..9 (ADR 0002 A5) |
 | `OUTBOX_RELAY_INTERVAL` | `1s` | Relay poll interval (Go duration or seconds) |
@@ -182,7 +185,7 @@ What it does, route by route:
 
 ## Helm chart
 
-Deploy with `charts/seller-inbound`. Values that matter: `config.*` (the env above, incl. the four consumer groups and `SSCC_COMPANY_PREFIX`), `database.url` (or `existingSecret`), `kafka.brokers`, `otel.enabled` (on by default; `false` renders no `OTEL_*` env at all) and `environment`. `mcp.enabled=true` (default off) adds the MCP Deployment + ClusterIP Service; `a2a.enabled=true` (default off) adds the A2A agent's; `frontend.enabled=true` adds the web remote's nginx Deployment + ClusterIP Service — it needs no database and no Kafka, and this chart never routes it (the web gateway owns `/mfes/seller-inbound/`). Linted and rendered in CI by the `helm-lint` (`ct lint`) and `chart-tests` jobs.
+Deploy with `charts/seller-inbound`. Values that matter: `config.*` (the env above, incl. the five consumer groups and `SSCC_COMPANY_PREFIX`), `database.url` (or `existingSecret`), `kafka.brokers`, `otel.enabled` (on by default; `false` renders no `OTEL_*` env at all) and `environment`. `mcp.enabled=true` (default off) adds the MCP Deployment + ClusterIP Service; `a2a.enabled=true` (default off) adds the A2A agent's; `frontend.enabled=true` adds the web remote's nginx Deployment + ClusterIP Service — it needs no database and no Kafka, and this chart never routes it (the web gateway owns `/mfes/seller-inbound/`). Linted and rendered in CI by the `helm-lint` (`ct lint`) and `chart-tests` jobs.
 
 ### Running the MCP server in Kubernetes
 

@@ -42,6 +42,10 @@ type Consumer struct {
 	DLQ DeadLetterWriter
 
 	sleep sleepFunc // test hook; nil => real, ctx-cancellable sleep
+
+	// late, when set, replaces Reader: Run builds the reader once the topic
+	// exists (newLateConsumer, topic_wait.go).
+	late *lateReader
 }
 
 // newConsumer builds a Consumer reading topic from brokers under groupID
@@ -63,8 +67,15 @@ func newConsumer(name string, brokers []string, topic, groupID string, handlers 
 // retries the SAME message with capped exponential backoff, up to
 // domainMaxHandlerAttempts, then dead-letters it.
 func (c *Consumer) Run(ctx context.Context) error {
+	reader := c.Reader
+	if c.late != nil {
+		var err error
+		if reader, err = c.late.open(ctx); err != nil {
+			return err
+		}
+	}
 	loop := consumeLoop{
-		reader: c.Reader,
+		reader: reader,
 		handle: c.handleTraced,
 		logger: defaultLogger(c.Logger),
 		name:   c.Name,
@@ -82,7 +93,12 @@ func (c *Consumer) Run(ctx context.Context) error {
 
 // Close releases the reader and the dead-letter writer.
 func (c *Consumer) Close() error {
-	err := c.Reader.Close()
+	var err error
+	if c.late != nil {
+		err = c.late.close()
+	} else {
+		err = c.Reader.Close()
+	}
 	if c.DLQ != nil {
 		err = errors.Join(err, c.DLQ.Close())
 	}

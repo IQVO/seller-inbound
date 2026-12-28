@@ -7,11 +7,12 @@ paths:
 
 # Cross-service integration events (Kafka)
 
-seller-inbound PUBLISHES nine events and CONSUMES eight (ADR 0003, ADR 0004). Published:
+seller-inbound PUBLISHES nine events and CONSUMES twelve (ADR 0003, ADR 0004, ADR 0028). Published:
 `retailnetwork.seller-inbound.events` (the three shipment events and the two seller status events,
 ADR 0013, other contexts consume) and `retailnetwork.seller-inbound.analytics` (the analytics-only events). Consumed:
 `retailnetwork.node-topology.events`, `retailnetwork.offer-availability.events`,
-`retailnetwork.vendor-connectivity.events`. Never produce or consume a `warehouse.*` topic.
+`retailnetwork.vendor-connectivity.events`,
+`retailnetwork.order-sourcing.events`, `retailnetwork.partner-onboarding.events`. Never produce or consume a `warehouse.*` topic.
 
 ## Events: CloudEvents 1.0 is MANDATORY
 
@@ -72,7 +73,8 @@ content mode. This is a hard rule, not a preference:
 
 Constants and tolerant payload structs: `internal/adapters/inbound/kafka/consumers.go`. Each
 consumer's group comes from its mandatory variable (`NODE_CONSUMER_GROUP`,
-`CATALOG_CONSUMER_GROUP`, `RECEIPT_CONSUMER_GROUP`, `SOURCING_CONSUMER_GROUP`).
+`CATALOG_CONSUMER_GROUP`, `RECEIPT_CONSUMER_GROUP`, `SOURCING_CONSUMER_GROUP`,
+`APPLICATION_CONSUMER_GROUP`).
 
 | `type` | topic | handler (use case) |
 | --- | --- | --- |
@@ -81,3 +83,4 @@ consumer's group comes from its mandatory variable (`NODE_CONSUMER_GROUP`,
 | `com.retailnetwork.logistics.node-topology.node.NodeActivated`, `NodeSuspended`, `NodeRetired` | node-topology.events | `ApplyNodeActivated` / `Suspended` / `Retired` |
 | `com.retailnetwork.commerce.offer-availability.catalogitem.CatalogItemPackagingDeclared`, `CatalogItemPackLevelRetired` | offer-availability.events | `ApplyPackagingDeclared` / `ApplyPackLevelRetired` |
 | `com.retailnetwork.partner.vendor-connectivity.inboundreceipt.InboundReceiptSubmitted` | vendor-connectivity.events | `ApplyInboundReceipt` |
+| `com.retailnetwork.partner.partner-onboarding.partnerapplication.PartnerApplicationApproved` | partner-onboarding.events | `ApplyPartnerApplicationApproved` |

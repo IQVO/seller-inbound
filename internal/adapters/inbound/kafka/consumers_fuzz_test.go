@@ -91,7 +91,7 @@ func newFuzzWorld(tb testing.TB) *fuzzWorld {
 	fuzzMust(tb, err)
 
 	handlers := map[string]HandlerFunc{}
-	for _, h := range []map[string]HandlerFunc{NodeHandlers(svc), CatalogHandlers(svc), ReceiptHandlers(svc, logger), SourcingHandlers(svc)} {
+	for _, h := range []map[string]HandlerFunc{NodeHandlers(svc), CatalogHandlers(svc), ReceiptHandlers(svc, logger), SourcingHandlers(svc), ApplicationHandlers(svc, logger)} {
 		maps.Copy(handlers, h)
 	}
 	w.dlqWrites = &fuzzDLQ{}
@@ -104,6 +104,7 @@ var fuzzTypes = []string{
 	TypeNodeRegistered, TypeProfileDeclared, TypeNodeActivated, TypeNodeSuspended, TypeNodeRetired,
 	TypePackagingDeclared, TypePackLevelRetired, TypeReceiptSubmitted, TypeReleasedToNode, TypeFulfilCancelled,
 	TypeListingAvailabilityChanged, "com.retailnetwork.logistics.somebody.else.Unrelated",
+	TypeApplicationApproved,
 }
 
 func fuzzEnvelope(typ, id, subject string, data []byte) ([]byte, bool) {
@@ -136,6 +137,8 @@ func FuzzConsumersHandleEventData(f *testing.F) {
 	f.Add(uint8(9), "e9", "asg-1", []byte(`{"assignmentId":"asg-1","groupNo":1}`))
 	f.Add(uint8(10), "e10", "lst-1", []byte(`{"listingId":"lst-1","catalogItemId":"item-1","nodeId":"node-1","availableQty":5,"asOf":"2026-10-24T13:00:00Z","ownerRef":"seller-77"}`))
 	f.Add(uint8(3), "e11", "", []byte(`null`))
+	f.Add(uint8(12), "e12", "app-1", []byte(`{"applicationId":"app-1","partnerId":"seller-88","legalName":"Acme Goods","lanes":["SELLER"],"approvedAt":"2026-10-24T13:00:00Z"}`))
+	f.Add(uint8(12), "bad12", "app-1", []byte(`{"partnerId":"not valid","legalName":" ","lanes":["SELLER"]}`))
 	// deterministic failures: a value the domain refuses, a node or shipment that does not exist, a transition it forbids
 	f.Add(uint8(0), "bad1", "", []byte(`{"nodeId":"","nodeType":"NOPE"}`))
 	f.Add(uint8(2), "bad2", "ghost", []byte(`{"nodeId":"ghost"}`))

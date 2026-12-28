@@ -3,7 +3,7 @@ id: domain-events
 title: Domain Events
 sidebar_label: Domain Events
 sidebar_position: 7
-description: "The ten events Seller Inbound publishes and the eleven it consumes, with payloads, an example envelope and idempotency rules."
+description: "The ten events Seller Inbound publishes and the twelve it consumes, with payloads, an example envelope and idempotency rules."
 ---
 
 # Domain Events
@@ -86,9 +86,9 @@ The ids in the example (`ish-…`, `ipl-…`) are shaped for readability; the se
 
 ## Consumed
 
-Eleven event types from four producers, one consumer per topic, dispatch on the full `type`, effects idempotent on the
-CloudEvents `id` through `processed_events` in the same transaction. All eleven (node-topology 5, offer-availability 3,
-vendor-connectivity 1, order-sourcing 2) are read by the four consumers `cmd/api` starts
+Twelve event types from five producers, one consumer per topic, dispatch on the full `type`, effects idempotent on the
+CloudEvents `id` through `processed_events` in the same transaction. All twelve (node-topology 5, offer-availability 3,
+vendor-connectivity 1, order-sourcing 2, partner-onboarding 1) are read by the five consumers `cmd/api` starts
 ([ADR 0016](/docs/adr/0016-start-the-order-sourcing-consumer)). The table of types and effects is on the
 [Event catalogue](/docs/api-reference/events#consumed). Failure handling: a transient failure is retried with capped
 backoff and then dead-lettered to `<topic>.dlq`; a payload that can never apply is dead-lettered at once
