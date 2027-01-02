@@ -34,6 +34,11 @@ add the state-machine specification (illegal commands, event postconditions, gen
 operator set does not measure. The 2026-11-15 measurement below predates the cover, demandcalendar, fastassortment,
 forecast and placementoption packages and some growth of inboundshipment.
 
+A loop that appends must not have a counter a mutant can turn around. `forecast.Project` counted its horizon with
+`i++`: the INCREMENT_DECREMENT mutant appended rows until the test timeout, which could use up the runner's memory and
+lose the CI job. It is now `for i := range HorizonWeeks`. With that change forecast measures 42 / 3 / 0, 93.33%,
+100.00% (2026-12-27); the two remaining TIMED OUT mutants are counter loops that allocate nothing per turn.
+
 `internal/analytics/report/` (not a domain package): 82 / 4 / 12, efficacy 95.35%, mutator coverage 87.76% on both
 trees. Its mutator coverage is under the gate (95), so it is not in the blocking loop; `make mutation-analytics` runs
 it on demand (before this change `make mutation` ran it and failed on it locally, while CI never ran it).
