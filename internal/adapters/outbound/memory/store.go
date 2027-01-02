@@ -41,6 +41,7 @@ var (
 	_ ports.ShipmentRepository      = (*ShipmentRepository)(nil)
 	_ ports.NodeViewRepository      = (*NodeViewRepository)(nil)
 	_ ports.PackagingViewRepository = (*PackagingViewRepository)(nil)
+	_ ports.CatalogItems            = (*CatalogItems)(nil)
 	_ ports.ProcessedEvents         = (*Inbox)(nil)
 	_ ports.ScorecardFacts          = (*ScorecardFacts)(nil)
 	_ ports.EventOutbox             = (*Outbox)(nil)
@@ -85,6 +86,7 @@ type Store struct {
 	scores         map[forecastKey]forecast.ScoreRow
 	fastPlans      map[fastassortment.ID]fastassortment.Snapshot
 	itemVolumes    map[string]itemVolume
+	items          map[string]struct{}
 	stock          map[stockKey]cover.StockRow
 	coverStates    map[coverKey]cover.State
 	inbox          map[string]string
@@ -104,7 +106,7 @@ func NewStore() *Store {
 		inbox: map[string]string{}, receipts: map[string]scorecard.Receipt{},
 		calendar: map[demandcalendar.ID]demandcalendar.Snapshot{}, forecasts: map[forecastKey]forecast.StoredRow{},
 		scores: map[forecastKey]forecast.ScoreRow{}, fastPlans: map[fastassortment.ID]fastassortment.Snapshot{},
-		itemVolumes: map[string]itemVolume{}, stock: map[stockKey]cover.StockRow{}, coverStates: map[coverKey]cover.State{},
+		itemVolumes: map[string]itemVolume{}, items: map[string]struct{}{}, stock: map[stockKey]cover.StockRow{}, coverStates: map[coverKey]cover.State{},
 	}
 }
 
@@ -126,6 +128,7 @@ type state struct {
 	scores         map[forecastKey]forecast.ScoreRow
 	fastPlans      map[fastassortment.ID]fastassortment.Snapshot
 	itemVolumes    map[string]itemVolume
+	items          map[string]struct{}
 	stock          map[stockKey]cover.StockRow
 	coverStates    map[coverKey]cover.State
 	inbox          map[string]string
@@ -148,7 +151,7 @@ func (s *Store) capture() state {
 		demand: cloneMap(s.demand), listings: cloneMap(s.listings), placementPlans: cloneMap(s.placementPlans),
 		capacity: cloneMap(s.capacity), receipts: cloneMap(s.receipts), occurs: slices.Clone(s.occurs),
 		calendar: cloneMap(s.calendar), forecasts: cloneMap(s.forecasts), scores: cloneMap(s.scores),
-		fastPlans: cloneMap(s.fastPlans), itemVolumes: cloneMap(s.itemVolumes),
+		fastPlans: cloneMap(s.fastPlans), itemVolumes: cloneMap(s.itemVolumes), items: cloneMap(s.items),
 		stock: cloneMap(s.stock), coverStates: cloneMap(s.coverStates)}
 }
 
@@ -158,7 +161,7 @@ func (s *Store) restore(st state) {
 	s.demand, s.listings, s.placementPlans = st.demand, st.listings, st.placementPlans
 	s.capacity, s.receipts, s.occurs = st.capacity, st.receipts, st.occurs
 	s.calendar, s.forecasts, s.scores = st.calendar, st.forecasts, st.scores
-	s.fastPlans, s.itemVolumes = st.fastPlans, st.itemVolumes
+	s.fastPlans, s.itemVolumes, s.items = st.fastPlans, st.itemVolumes, st.items
 	s.stock, s.coverStates = st.stock, st.coverStates
 }
 

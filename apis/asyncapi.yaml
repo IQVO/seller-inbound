@@ -23,7 +23,7 @@ info:
 
     **Published.** Fifteen types. `InboundShipmentLabelled`, `InboundShipmentShipped`, `InboundShipmentReceived`, `InboundShipmentArrivalOverdue`, `PlacementPlanSuggested`, `FastAssortmentSuggested`, `SellerSuspended` and `SellerReinstated` go ONLY to `retailnetwork.seller-inbound.events` (the seller status events are integration facts since ADR 0013); the other seven (`SellerOnboarded`, `InboundPlanConfirmed`, `InboundPlacementConfirmed`, `InboundDiscrepancyRecorded`, `SellerComplianceViolationRecorded`, `DemandForecastScored`, `SellerItemCoverChanged`) go ONLY to `retailnetwork.seller-inbound.analytics` (the model marks them analytics only). Every event leaves through a **transactional outbox**: the aggregate row and the already-encoded events are written in ONE database transaction and an always-on relay drains them to Kafka (at-least-once; the CloudEvents `id` is stored with the outbox row, so a retry republishes the same `id`).
 
-    **Consumed.** Twelve types from five producers (ADR 0003, ADR 0012, ADR 0028): partner-onboarding `PartnerApplicationApproved` (with the `SELLER` lane it onboards the seller `id=partnerId`, `name=legalName` and publishes SellerOnboarded; an account that already exists is left unchanged); node-topology `NodeRegistered`, `NodeOperationalProfileDeclared`, `NodeActivated`, `NodeSuspended`, `NodeRetired` (local NodeInboundView); offer-availability `CatalogItemPackagingDeclared`, `CatalogItemPackLevelRetired` (local CatalogPackagingView), `ListingAvailabilityChanged` (DemandHeatView, the declared-availability half); order-sourcing `FulfillmentReleasedToNode`, `FulfillmentCancelled` (DemandHeatView, the demand half); vendor-connectivity `InboundReceiptSubmitted`. Each is deduplicated on the CloudEvents `id` in the `processed_events` inbox table and dispatched on the full `type`; a message that is not a valid CloudEvents 1.0 envelope is skipped with a WARN and a type this context does not act on is ignored (both are committed past). `data` is decoded tolerantly (unknown fields are ignored). Offsets are committed only after the handler succeeded; a transient failure retries the same message with capped exponential backoff, and a payload that can never be applied (a value the domain refuses, a forbidden transition, an unknown shipment) or an exhausted retry budget is dead-lettered to `<topic>.dlq` with the headers `x-dlq-source-topic`, `x-dlq-source-partition`, `x-dlq-source-offset`, `x-dlq-error` and `x-dlq-failed-at`. The consumed `data` below lists only the fields this context relies on. There are no synchronous calls to any neighbour.
+    **Consumed.** Thirteen types from five producers (ADR 0003, ADR 0012, ADR 0028, ADR 0029): partner-onboarding `PartnerApplicationApproved` (with the `SELLER` lane it onboards the seller `id=partnerId`, `name=legalName` and publishes SellerOnboarded; an account that already exists is left unchanged); node-topology `NodeRegistered`, `NodeOperationalProfileDeclared`, `NodeActivated`, `NodeSuspended`, `NodeRetired` (local NodeInboundView); offer-availability `CatalogItemCreated` (local copy of the known items, ADR 0029), `CatalogItemPackagingDeclared`, `CatalogItemPackLevelRetired` (local CatalogPackagingView), `ListingAvailabilityChanged` (DemandHeatView, the declared-availability half); order-sourcing `FulfillmentReleasedToNode`, `FulfillmentCancelled` (DemandHeatView, the demand half); vendor-connectivity `InboundReceiptSubmitted`. Each is deduplicated on the CloudEvents `id` in the `processed_events` inbox table and dispatched on the full `type`; a message that is not a valid CloudEvents 1.0 envelope is skipped with a WARN and a type this context does not act on is ignored (both are committed past). `data` is decoded tolerantly (unknown fields are ignored). Offsets are committed only after the handler succeeded; a transient failure retries the same message with capped exponential backoff, and a payload that can never be applied (a value the domain refuses, a forbidden transition, an unknown shipment) or an exhausted retry budget is dead-lettered to `<topic>.dlq` with the headers `x-dlq-source-topic`, `x-dlq-source-partition`, `x-dlq-source-offset`, `x-dlq-error` and `x-dlq-failed-at`. The consumed `data` below lists only the fields this context relies on. There are no synchronous calls to any neighbour.
 
     **Envelope (mandatory).** CloudEvents 1.0, structured content mode, Kafka header `content-type: application/cloudevents+json; charset=UTF-8`. `specversion`, `id`, `source` (`/retailnetwork/seller-inbound`), `type`, `subject` (the aggregate root id: `sellerId`, `planId` or `shipmentId`), `time`, `datacontenttype` (`application/json`) and `dataschema` (`urn:retailnetwork:seller-inbound:<stream>:<EventName>:v1`, stream `events` or `analytics`) are all required. Kafka key = the subject, so one shipment's events stay ordered on one partition. Type = `com.retailnetwork.partner.seller-inbound.<entity>.<EventName>` with entity `seller`, `inboundplan`, `inboundshipment` or `placementplan`.
 
@@ -99,6 +99,8 @@ channels:
     title: offer-availability integration topic
     description: The offer-availability integration topic, consumed under the mandatory consumer group `CATALOG_CONSUMER_GROUP`.
     messages:
+      CatalogItemCreated:
+        $ref: '#/components/messages/CatalogItemCreated'
       CatalogItemPackagingDeclared:
         $ref: '#/components/messages/CatalogItemPackagingDeclared'
       CatalogItemPackLevelRetired:
@@ -187,12 +189,13 @@ operations:
     action: receive
     title: Receive offer-availability events
     summary: Receive offer-availability events this context relies on.
-    description: 'Consumes CatalogItemPackagingDeclared and CatalogItemPackLevelRetired into the local CatalogPackagingView (Conformist): the active CASE level validates the quantity of a case-packed carton. Consumes ListingAvailabilityChanged into DemandHeatView (ADR 0012): the node''s current declared availability of the item.'
+    description: 'Consumes CatalogItemCreated into the local copy of the known catalogue items, which inbound plans are checked against (ADR 0029). Consumes CatalogItemPackagingDeclared and CatalogItemPackLevelRetired into the local CatalogPackagingView (Conformist): the active CASE level validates the quantity of a case-packed carton. Consumes ListingAvailabilityChanged into DemandHeatView (ADR 0012): the node''s current declared availability of the item.'
     tags:
     - name: seller-inbound
     channel:
       $ref: '#/channels/offerAvailabilityEvents'
     messages:
+    - $ref: '#/channels/offerAvailabilityEvents/messages/CatalogItemCreated'
     - $ref: '#/channels/offerAvailabilityEvents/messages/CatalogItemPackagingDeclared'
     - $ref: '#/channels/offerAvailabilityEvents/messages/CatalogItemPackLevelRetired'
     - $ref: '#/channels/offerAvailabilityEvents/messages/ListingAvailabilityChanged'
@@ -1040,6 +1043,31 @@ components:
           data:
             nodeId: node-0f3a91
             retiredAt: '2026-10-24T13:00:00Z'
+    CatalogItemCreated:
+      name: CatalogItemCreated
+      title: A catalogue item was created
+      summary: A catalogue item was created.
+      description: Consumed. `type` = `com.retailnetwork.commerce.offer-availability.catalogitem.CatalogItemCreated`; subject and key = the aggregate root id. Only the fields below are relied on;
+        unknown fields are ignored.
+      contentType: application/cloudevents+json
+      tags:
+      - name: seller-inbound
+      payload:
+        $ref: '#/components/schemas/CatalogItemCreatedIn'
+      examples:
+      - name: catalogItemCreated
+        summary: A catalogue item was created.
+        payload:
+          specversion: '1.0'
+          id: 2c6f0e91-7a4d-4b18-9f3e-5d0a8c1b6e24
+          source: /retailnetwork/offer-availability
+          type: com.retailnetwork.commerce.offer-availability.catalogitem.CatalogItemCreated
+          subject: item-004512
+          time: '2026-10-24T13:00:00Z'
+          datacontenttype: application/json
+          dataschema: urn:retailnetwork:offer-availability:events:CatalogItemCreated:v1
+          data:
+            catalogItemId: item-004512
     CatalogItemPackagingDeclared:
       name: CatalogItemPackagingDeclared
       title: A pack level of a catalogue item was declared
@@ -2172,6 +2200,18 @@ components:
             properties:
               nodeId:
                 type: string
+    CatalogItemCreatedIn:
+      allOf:
+      - $ref: '#/components/schemas/CloudEventEnvelope'
+      - type: object
+        properties:
+          data:
+            type: object
+            required:
+            - catalogItemId
+            properties:
+              catalogItemId:
+                type: string
     CatalogItemPackagingDeclaredIn:
       allOf:
       - $ref: '#/components/schemas/CloudEventEnvelope'
@@ -2233,7 +2273,7 @@ components:
             properties:
               partnerId:
                 type: string
-                pattern: ^[A-Za-z0-9._-]{1,64}$
+                pattern: ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$
               legalName:
                 type: string
                 maxLength: 120

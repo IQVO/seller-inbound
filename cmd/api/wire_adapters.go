@@ -77,7 +77,7 @@ func postgresAdapters(pool *pgxpool.Pool, issuer *sscc.Issuer) adapters {
 		idempotency: inboundhttp.RequireIdempotencyKey(pool, pgtx.With),
 		deps: usecases.Deps{
 			UoW: postgres.NewUnitOfWork(pool), Sellers: postgres.NewSellerRepo(pool), Plans: postgres.NewPlanRepo(pool),
-			Shipments: postgres.NewShipmentRepo(pool), Nodes: postgres.NewNodeViewRepo(pool), Scorecard: postgres.NewScorecardFacts(pool), Capacity: postgres.NewCapacityRepo(pool), Packaging: postgres.NewPackagingViewRepo(pool),
+			Shipments: postgres.NewShipmentRepo(pool), Nodes: postgres.NewNodeViewRepo(pool), Scorecard: postgres.NewScorecardFacts(pool), Capacity: postgres.NewCapacityRepo(pool), Packaging: postgres.NewPackagingViewRepo(pool), Items: postgres.NewCatalogItemRepo(pool),
 			DemandHeat: postgres.NewDemandHeatRepo(pool), Listings: postgres.NewListingRepo(pool), PlacementPlans: postgres.NewPlacementPlanRepo(pool),
 			Calendar: postgres.NewDemandCalendarRepo(pool), Forecasts: postgres.NewForecastRepo(pool),
 			FastPlans: postgres.NewFastAssortmentPlanRepo(pool), Assortment: postgres.NewAssortmentFactsRepo(pool), Cover: postgres.NewSellerCoverRepo(pool),

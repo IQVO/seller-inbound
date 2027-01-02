@@ -128,7 +128,7 @@ func TestReceiptFailsTheUnitWhenThePackagingViewCannotBeRead(t *testing.T) {
 	e := &env{store: store, clock: memory.NewClock(t0), sscc: issuer}
 	e.svc = usecases.New(usecases.Deps{
 		UoW: store.UnitOfWork(), Sellers: store.Sellers(), Plans: store.Plans(), Shipments: store.Shipments(), Nodes: store.Nodes(), Scorecard: store.Scorecard(), Capacity: store.Capacity(),
-		Packaging: view, DemandHeat: store.DemandHeat(), Listings: store.Listings(), PlacementPlans: store.PlacementPlans(),
+		Packaging: view, Items: store.CatalogItems(), DemandHeat: store.DemandHeat(), Listings: store.Listings(), PlacementPlans: store.PlacementPlans(),
 		Outbox: store.Outbox(), Inbox: store.Inbox(), Clock: e.clock, IDs: &memory.SequentialIDs{}, SSCC: issuer,
 	}, usecases.Config{})
 	shp, carton, _ := shippedShipment(t, e)

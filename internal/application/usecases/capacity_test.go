@@ -23,6 +23,9 @@ func volumeNode(t *testing.T, e *env, id, typ, region string, monthlyVolumeDm3 i
 		!errors.Is(err, seller.ErrSellerExists) { // a shared fixture may have onboarded S-1 already
 		t.Fatal(err)
 	}
+	if err := e.svc.ApplyCatalogItemCreated(ctx, "ev-item-1", "item-1"); err != nil {
+		t.Fatal(err)
+	}
 	if err := e.svc.ApplyNodeRegistered(ctx, "ev-reg-"+id, requests.NodeRegistered{NodeID: id, NodeType: typ, Operator: "VENDOR", RegionID: region}); err != nil {
 		t.Fatal(err)
 	}

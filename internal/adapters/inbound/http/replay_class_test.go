@@ -64,6 +64,7 @@ func TestEveryProblemTypeHasTheClassTheADRDecided(t *testing.T) {
 		"validation-failed":             classRetryable, // mixes request-only and state-dependent causes
 		"case-pack-not-uniform":         classRetryable, // depends on the cartons already in the shipment
 		"case-qty-mismatches-gtin":      classRetryable, // depends on the event-fed pack levels
+		"unknown-catalog-item":          classRetryable, // depends on the event-fed catalogue copy
 		"carton-overweight":             classRetryable, // depends on the event-fed node limits
 		"carton-oversize":               classRetryable, // depends on the event-fed node limits
 		"invalid-sscc":                  classFinal,

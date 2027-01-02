@@ -58,7 +58,7 @@ func newFuzzWorld(tb testing.TB) *fuzzWorld {
 	s := memory.NewStore()
 	svc := usecases.New(usecases.Deps{
 		UoW: s.UnitOfWork(), Sellers: s.Sellers(), Plans: s.Plans(), Shipments: s.Shipments(), Nodes: s.Nodes(), Scorecard: s.Scorecard(),
-		Capacity: s.Capacity(), Packaging: s.Packaging(), DemandHeat: s.DemandHeat(), Listings: s.Listings(), PlacementPlans: s.PlacementPlans(),
+		Capacity: s.Capacity(), Packaging: s.Packaging(), Items: s.CatalogItems(), DemandHeat: s.DemandHeat(), Listings: s.Listings(), PlacementPlans: s.PlacementPlans(),
 		Outbox: s.Outbox(), Inbox: s.Inbox(), Clock: memory.NewClock(fuzzNow), IDs: &memory.SequentialIDs{}, SSCC: &memory.SsccIssuer{},
 		Calendar: s.Calendar(), Forecasts: s.Forecasts(), FastPlans: s.FastAssortmentPlans(), Assortment: s.AssortmentFacts(), Cover: s.Cover(),
 	}, usecases.Config{Logger: logger})

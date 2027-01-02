@@ -92,6 +92,7 @@ committed and the answer depends on state that can change (or a 5xx). Line numbe
 | `invalid-cover-days` | 400 | FINAL | `placement.go:192`: `coverDays` outside 1..90 is checked before the unit of work opens, from the body alone. Nothing is written. |
 | `validation-failed` | 422 | RETRYABLE | One slug, mixed causes: request-only (`errMalformedRequest` for bad JSON, unknown field, NUL; field rules such as `carton_add.go:92` grossWeightG, `:120` parentSscc) and state-dependent (`carton_add.go:65` a shipment holds at most N cartons, `shipment.go:201` a shipment needs a carton before it is labelled, `carton_add.go:157` the kind the plan's packing allows). Mixed slug: RETRYABLE (judgement call 1). |
 | `case-pack-not-uniform` | 422 | RETRYABLE | `carton_add.go:152` (the plan's packing, fixed) and `:224` (an earlier carton of the same shipment holds the item at another quantity): depends on the shipment's cartons. |
+| `unknown-catalog-item` | 422 | RETRYABLE | `plan_catalog.go` `checkCatalogue`: depends on the event-fed catalogue copy ([ADR 0029](./0029-a-plan-names-known-items-in-whole-cases.md)). |
 | `case-qty-mismatches-gtin` | 422 | RETRYABLE | `carton_add.go:211-214`: depends on the pack levels fed by the catalogue events (`Packaging.ListByItem`, `shipments.go` `caseUnits`). |
 | `carton-overweight` | 422 | RETRYABLE | `carton_add.go:173`: depends on the destination node's `maxCartonWeightG`, an event-fed node fact that can change. |
 | `carton-oversize` | 422 | RETRYABLE | `carton_add.go:176`: the node's `maxCartonDimsMm`, same. |

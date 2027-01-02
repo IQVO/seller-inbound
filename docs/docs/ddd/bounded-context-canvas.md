@@ -72,7 +72,7 @@ at pack time; the receipt side only records).
 | agents | query | the reads above and the placement-plan reads | MCP `get_inbound_plan`, `get_inbound_shipment`, `get_shipment_labels`, `get_seller_scorecard`, `get_placement_plan`, `list_placement_plans`; A2A skills `seller_compliance`, `inbound_status` | read-only, unauthenticated |
 | `vendor-connectivity` | event | `InboundReceiptSubmitted` | Kafka `retailnetwork.vendor-connectivity.events` | Customer/Supplier |
 | `node-topology` | event | `NodeRegistered`, `NodeOperationalProfileDeclared`, `NodeActivated`, `NodeSuspended`, `NodeRetired` | Kafka `retailnetwork.node-topology.events` | Conformist |
-| `offer-availability` | event | `CatalogItemPackagingDeclared`, `CatalogItemPackLevelRetired`, `ListingAvailabilityChanged` | Kafka `retailnetwork.offer-availability.events` | Conformist |
+| `offer-availability` | event | `CatalogItemCreated`, `CatalogItemPackagingDeclared`, `CatalogItemPackLevelRetired`, `ListingAvailabilityChanged` | Kafka `retailnetwork.offer-availability.events` | Conformist |
 | `order-sourcing` | event | `FulfillmentReleasedToNode`, `FulfillmentCancelled` | Kafka `retailnetwork.order-sourcing.events` | Conformist |
 | `partner-onboarding` | event | `PartnerApplicationApproved` | Kafka `retailnetwork.partner-onboarding.events` | Conformist |
 

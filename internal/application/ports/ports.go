@@ -290,6 +290,15 @@ type EventOutbox interface {
 	Append(ctx context.Context, events ...shared.Event) error
 }
 
+// CatalogItems is the local copy of which catalogue items offer-availability
+// has announced (ADR 0029). Items are only ever added.
+type CatalogItems interface {
+	// Record remembers the item; recording a known item changes nothing.
+	Record(ctx context.Context, catalogItemID string) error
+	// Missing answers which of the ids are not recorded, in the order given.
+	Missing(ctx context.Context, catalogItemIDs []string) ([]string, error)
+}
+
 // ProcessedEvents is the consumers' inbox (table processed_events).
 type ProcessedEvents interface {
 	// Claim records the CloudEvents id and reports whether it was new. A false

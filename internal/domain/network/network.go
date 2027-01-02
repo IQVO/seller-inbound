@@ -21,6 +21,11 @@ import (
 // INBOUND capability or does not accept pallets (problem type node-cannot-receive, 409).
 var ErrNodeCannotReceive = errors.New("node cannot receive")
 
+// ErrUnknownCatalogItem: an inbound plan names a catalogue item the local copy
+// of offer-availability's catalogue does not hold (problem type
+// unknown-catalog-item, 422; ADR 0029).
+var ErrUnknownCatalogItem = errors.New("unknown catalog item")
+
 // NodeStatus is the lifecycle status of a node as node-topology reports it.
 type NodeStatus string
 

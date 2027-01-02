@@ -67,7 +67,7 @@ var writeSeams = []string{
 	"CreateInboundPlan", "ConfirmInboundPlan", "CancelInboundPlan",
 	"CreateInboundShipment", "AddCarton", "LabelShipment", "ShipInboundShipment",
 	"ApplyNodeRegistered", "ApplyNodeProfileDeclared", "ApplyNodeActivated", "ApplyNodeSuspended",
-	"ApplyNodeRetired", "ApplyPackagingDeclared", "ApplyPackLevelRetired", "ApplyInboundReceipt",
+	"ApplyNodeRetired", "ApplyCatalogItemCreated", "ApplyPackagingDeclared", "ApplyPackLevelRetired", "ApplyInboundReceipt",
 	"UnitOfWork", "EventOutbox", "ProcessedEvents", "NewUnitOfWork", "NewEventOutbox",
 }
 

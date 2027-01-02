@@ -80,6 +80,7 @@ the CloudEvents `id` (`processed_events`).
 | node-topology | `retailnetwork.node-topology.events` | `com.retailnetwork.logistics.node-topology.node.NodeActivated` | Status `ACTIVE`. |
 | node-topology | `retailnetwork.node-topology.events` | `com.retailnetwork.logistics.node-topology.node.NodeSuspended` | Status `SUSPENDED`. |
 | node-topology | `retailnetwork.node-topology.events` | `com.retailnetwork.logistics.node-topology.node.NodeRetired` | Status `RETIRED` (terminal). |
+| offer-availability | `retailnetwork.offer-availability.events` | `com.retailnetwork.commerce.offer-availability.catalogitem.CatalogItemCreated` | Records the item as known (ADR 0029). |
 | offer-availability | `retailnetwork.offer-availability.events` | `com.retailnetwork.commerce.offer-availability.catalogitem.CatalogItemPackagingDeclared` | Upserts the pack level. |
 | offer-availability | `retailnetwork.offer-availability.events` | `com.retailnetwork.commerce.offer-availability.catalogitem.CatalogItemPackLevelRetired` | Marks the level inactive. |
 | vendor-connectivity | `retailnetwork.vendor-connectivity.events` | `com.retailnetwork.partner.vendor-connectivity.inboundreceipt.InboundReceiptSubmitted` | Records the receipt on the shipment. |
@@ -88,7 +89,7 @@ the CloudEvents `id` (`processed_events`).
 | order-sourcing | `retailnetwork.order-sourcing.events` | `com.retailnetwork.commerce.order-sourcing.assignment.FulfillmentCancelled` | Deletes the assignment group's `demand_heat_lines` rows; an unknown group is a no-op. |
 | partner-onboarding | `retailnetwork.partner-onboarding.events` | `com.retailnetwork.partner.partner-onboarding.partnerapplication.PartnerApplicationApproved` | With the `SELLER` lane in `lanes`, onboards the seller `id=partnerId`, `name=legalName` and publishes `SellerOnboarded`; an existing account is left unchanged ([ADR 0028](/docs/adr/0028-an-approved-partner-application-onboards-the-seller)). |
 
-The contract lists twelve consumed types, and the twelve rows above are read by the five consumers `cmd/api` starts
+The contract lists thirteen consumed types, and the thirteen rows above are read by the five consumers `cmd/api` starts
 (node, catalog, receipt, sourcing and application, [ADR 0016](/docs/adr/0016-start-the-order-sourcing-consumer)).
 
 Failure handling (retry, dead letters, poison messages) is on [Integration](/docs/ecosystem/integration#upstream-what-seller-inbound-consumes).
