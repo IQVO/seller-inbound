@@ -95,6 +95,7 @@ Feature: The seller scorecard thresholds of the documentation
 
   Scenario: An AT_RISK tier suspends nothing and a read raises no event
     Given node "n-1" is an active fulfillment center
+    And offer-availability created item "item-1"
     And seller "S-1" has 5 compliance violations recorded now
     When I send GET "/sellers/S-1/scorecard"
     Then the response field "complianceTier" is "AT_RISK"

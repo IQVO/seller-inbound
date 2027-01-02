@@ -16,7 +16,7 @@ func sourcingFixture(t *testing.T) (*memory.Store, *kafkaconsumer.Consumer) {
 	t.Helper()
 	s := memory.NewStore()
 	svc := usecases.New(usecases.Deps{
-		UoW: s.UnitOfWork(), Sellers: s.Sellers(), Plans: s.Plans(), Shipments: s.Shipments(), Nodes: s.Nodes(), Scorecard: s.Scorecard(), Packaging: s.Packaging(),
+		UoW: s.UnitOfWork(), Sellers: s.Sellers(), Plans: s.Plans(), Shipments: s.Shipments(), Nodes: s.Nodes(), Scorecard: s.Scorecard(), Packaging: s.Packaging(), Items: s.CatalogItems(),
 		Outbox: s.Outbox(), Inbox: s.Inbox(), Clock: memory.NewClock(t0), IDs: &memory.SequentialIDs{}, SSCC: &memory.SsccIssuer{},
 		DemandHeat: s.DemandHeat(), Listings: s.Listings(),
 	}, usecases.Config{Logger: testLogger()})

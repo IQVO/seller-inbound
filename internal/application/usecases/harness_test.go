@@ -32,7 +32,7 @@ func newEnvCfg(t *testing.T, cfg usecases.Config) *env {
 	issuer := &memory.SsccIssuer{}
 	deps := usecases.Deps{
 		UoW: store.UnitOfWork(), Sellers: store.Sellers(), Plans: store.Plans(), Shipments: store.Shipments(), Nodes: store.Nodes(), Scorecard: store.Scorecard(), Capacity: store.Capacity(),
-		Packaging: store.Packaging(), DemandHeat: store.DemandHeat(), Listings: store.Listings(), PlacementPlans: store.PlacementPlans(),
+		Packaging: store.Packaging(), Items: store.CatalogItems(), DemandHeat: store.DemandHeat(), Listings: store.Listings(), PlacementPlans: store.PlacementPlans(),
 		Outbox: store.Outbox(), Inbox: store.Inbox(), Clock: clock, IDs: &memory.SequentialIDs{}, SSCC: issuer,
 		Calendar: store.Calendar(), Forecasts: store.Forecasts(),
 		FastPlans: store.FastAssortmentPlans(), Assortment: store.AssortmentFacts(), Cover: store.Cover(),

@@ -41,7 +41,7 @@ func FuzzReadToolHandlers(f *testing.F) {
 	store := memory.NewStore()
 	svc := usecases.New(usecases.Deps{
 		UoW: store.UnitOfWork(), Sellers: store.Sellers(), Plans: store.Plans(), Shipments: store.Shipments(), Nodes: store.Nodes(),
-		Scorecard: store.Scorecard(), Capacity: store.Capacity(), Packaging: store.Packaging(), PlacementPlans: store.PlacementPlans(),
+		Scorecard: store.Scorecard(), Capacity: store.Capacity(), Packaging: store.Packaging(), Items: store.CatalogItems(), PlacementPlans: store.PlacementPlans(),
 		Outbox: store.Outbox(), Inbox: store.Inbox(), Clock: memory.NewClock(time.Date(2026, 10, 24, 12, 0, 0, 0, time.UTC)),
 		IDs: &memory.SequentialIDs{}, SSCC: &memory.SsccIssuer{},
 	}, usecases.Config{})

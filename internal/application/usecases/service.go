@@ -58,14 +58,16 @@ const DefaultSsccIssueAttempts = 5
 
 // Deps are the out ports the service needs.
 type Deps struct {
-	UoW            ports.UnitOfWork
-	Sellers        ports.SellerRepository
-	Plans          ports.PlanRepository
-	Shipments      ports.ShipmentRepository
-	Nodes          ports.NodeViewRepository
-	Scorecard      ports.ScorecardFacts
-	Capacity       ports.CapacityAllocations
-	Packaging      ports.PackagingViewRepository
+	UoW       ports.UnitOfWork
+	Sellers   ports.SellerRepository
+	Plans     ports.PlanRepository
+	Shipments ports.ShipmentRepository
+	Nodes     ports.NodeViewRepository
+	Scorecard ports.ScorecardFacts
+	Capacity  ports.CapacityAllocations
+	Packaging ports.PackagingViewRepository
+	// Items is the local copy of known catalogue items (ADR 0029).
+	Items          ports.CatalogItems
 	DemandHeat     ports.DemandHeatView
 	Listings       ports.ListingView
 	PlacementPlans ports.PlacementPlanRepository

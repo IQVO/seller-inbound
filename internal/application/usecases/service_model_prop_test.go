@@ -557,7 +557,7 @@ func newSvcModel(t *rapid.T, cov *modelCoverage) *svcModel {
 	store := memory.NewStore()
 	deps := usecases.Deps{
 		UoW: store.UnitOfWork(), Sellers: store.Sellers(), Plans: store.Plans(), Shipments: store.Shipments(), Nodes: store.Nodes(), Scorecard: store.Scorecard(), Capacity: store.Capacity(),
-		Packaging: store.Packaging(), DemandHeat: store.DemandHeat(), Listings: store.Listings(), PlacementPlans: store.PlacementPlans(),
+		Packaging: store.Packaging(), Items: store.CatalogItems(), DemandHeat: store.DemandHeat(), Listings: store.Listings(), PlacementPlans: store.PlacementPlans(),
 		Outbox: store.Outbox(), Inbox: store.Inbox(), Clock: memory.NewClock(t0), IDs: &memory.SequentialIDs{}, SSCC: &memory.SsccIssuer{},
 		Calendar: store.Calendar(), Forecasts: store.Forecasts(),
 		FastPlans: store.FastAssortmentPlans(), Assortment: store.AssortmentFacts(), Cover: store.Cover(),
@@ -574,6 +574,9 @@ func newSvcModel(t *rapid.T, cov *modelCoverage) *svcModel {
 	m.expect("seller", "SellerOnboarded", "S-1")
 	if err := m.svc.ApplyNodeRegistered(m.ctx, "ev-reg-n-1", requests.NodeRegistered{NodeID: "n-1", NodeType: "FULFILLMENT_CENTER"}); err != nil {
 		t.Fatalf("node: %v", err)
+	}
+	if err := m.svc.ApplyCatalogItemCreated(m.ctx, "ev-item-1", "item-1"); err != nil {
+		t.Fatal(err)
 	}
 	if err := m.svc.ApplyNodeActivated(m.ctx, "ev-act-n-1", requests.NodeLifecycle{NodeID: "n-1"}); err != nil {
 		t.Fatalf("node: %v", err)

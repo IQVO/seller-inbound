@@ -217,13 +217,14 @@ subscriptions:
       event:
         channel: retailnetwork.offer-availability.events
         types:
+          - com.retailnetwork.commerce.offer-availability.catalogitem.CatalogItemCreated
           - com.retailnetwork.commerce.offer-availability.catalogitem.CatalogItemPackagingDeclared
           - com.retailnetwork.commerce.offer-availability.catalogitem.CatalogItemPackLevelRetired
     business:
       capability: inbound.packaging
       process: inbound-shipment-labelling
       projection: PackagingViewRepository   # local CatalogPackagingView (catalog_pack_levels); no event raised
-      purpose: Keep the declared pack levels of each catalogue item so a case-packed carton is validated against its active CASE level and received stock resolves to eaches (ADR 0003, ADR 0014).
+      purpose: Know which items exist (ADR 0029) and keep the declared pack levels of each catalogue item so a case-packed carton is validated against its active CASE level and received stock resolves to eaches (ADR 0003, ADR 0014).
   - id: consume-offer-availability-listing-availability-events
     operation:
       asset: offer-availability/asyncapi

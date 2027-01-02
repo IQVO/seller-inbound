@@ -127,7 +127,7 @@ func (s *Service) ApplyPackagingDeclared(ctx context.Context, eventID string, in
 		if err != nil {
 			return err
 		}
-		return s.d.Packaging.Save(ctx, row)
+		return s.savePackLevel(ctx, row)
 	})
 }
 
@@ -146,8 +146,16 @@ func (s *Service) ApplyPackLevelRetired(ctx context.Context, eventID string, in 
 		if err != nil {
 			return err
 		}
-		return s.d.Packaging.Save(ctx, row)
+		return s.savePackLevel(ctx, row)
 	})
+}
+
+// savePackLevel stores the row; a level also proves its item exists (ADR 0029).
+func (s *Service) savePackLevel(ctx context.Context, row network.PackLevel) error {
+	if err := s.d.Items.Record(ctx, row.CatalogItemID); err != nil {
+		return err
+	}
+	return s.d.Packaging.Save(ctx, row)
 }
 
 // ApplyInboundReceipt is policy ReceiveOnVendorReceipt: run RecordInboundReceipt
@@ -261,6 +269,9 @@ func (s *Service) ApplyListingAvailabilityChanged(ctx context.Context, eventID s
 		row := network.NodeAvailability{ListingID: in.ListingID, CatalogItemID: in.CatalogItemID,
 			NodeID: in.NodeID, AvailableQty: in.AvailableQty, AsOf: in.AsOf, OwnerRef: in.OwnerRef}
 		if err := row.Validate(); err != nil {
+			return err
+		}
+		if err := s.d.Items.Record(ctx, row.CatalogItemID); err != nil {
 			return err
 		}
 		if err := s.d.Listings.SaveAvailability(ctx, row); err != nil {

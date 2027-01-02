@@ -83,6 +83,9 @@ func (s *Service) CreateInboundPlan(ctx context.Context, in requests.CreateInbou
 		if err != nil {
 			return err
 		}
+		if err := s.checkCatalogue(ctx, p.Packing(), p.Lines()); err != nil {
+			return err
+		}
 		if err := s.d.Plans.Save(ctx, p); err != nil {
 			return err
 		}

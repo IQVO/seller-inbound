@@ -71,34 +71,27 @@ Feature: The carton rules of the documentation
       {"catalogItemId":"item-2","level":"CASE","gtin":"00614141000043","retiredAt":"2026-10-24T12:30:00Z"}
       """
     And item "item-2" has a case of 24 eaches with GTIN "00614141000043" and each GTIN "00614141000050"
-    And seller "S-1" has a confirmed case-packed plan for 24 eaches of "item-2" with GTIN "00614141000043" to node "n-1"
-    And the plan has an open shipment
-    When I send POST "/inbound-shipments/{shipment}/cartons" with:
+    When I send POST "/inbound-plans" with:
       """
-      {"kind":"HOMOGENEOUS_CASE","contents":[{"catalogItemId":"item-2","gtin":"00614141000043","qtyEaches":24}],"grossWeightG":5200,"dimsMm":{"l":400,"w":300,"h":200}}
+      {"sellerId":"S-1","destinationNodeId":"n-1","packingOption":"CASE_PACKED","lines":[{"catalogItemId":"item-2","gtin":"00614141000043","qtyEaches":24}]}
       """
     Then the response status is 422
     And the problem type is "case-qty-mismatches-gtin"
 
   Scenario: A level declared with a single unit per pack is not a case
     Given item "item-2" has a case of 1 eaches with GTIN "00614141000043" and each GTIN "00614141000050"
-    And seller "S-1" has a confirmed case-packed plan for 24 eaches of "item-2" with GTIN "00614141000043" to node "n-1"
-    And the plan has an open shipment
-    When I send POST "/inbound-shipments/{shipment}/cartons" with:
+    When I send POST "/inbound-plans" with:
       """
-      {"kind":"HOMOGENEOUS_CASE","contents":[{"catalogItemId":"item-2","gtin":"00614141000043","qtyEaches":1}],"grossWeightG":900,"dimsMm":{"l":200,"w":150,"h":100}}
+      {"sellerId":"S-1","destinationNodeId":"n-1","packingOption":"CASE_PACKED","lines":[{"catalogItemId":"item-2","gtin":"00614141000043","qtyEaches":24}]}
       """
     Then the response status is 422
     And the problem type is "case-qty-mismatches-gtin"
 
   Scenario: An item whose packaging was never declared cannot be case-packed
-    # Both documentation readings agree on this refusal; whether the PLAN itself
-    # should have been refused earlier is a documentation contradiction (see the PR).
-    Given seller "S-1" has a confirmed case-packed plan for 24 eaches of "item-9" with GTIN "00614141000050" to node "n-1"
-    And the plan has an open shipment
-    When I send POST "/inbound-shipments/{shipment}/cartons" with:
+    Given offer-availability created item "item-9"
+    When I send POST "/inbound-plans" with:
       """
-      {"kind":"HOMOGENEOUS_CASE","contents":[{"catalogItemId":"item-9","gtin":"00614141000050","qtyEaches":12}],"grossWeightG":5200,"dimsMm":{"l":400,"w":300,"h":200}}
+      {"sellerId":"S-1","destinationNodeId":"n-1","packingOption":"CASE_PACKED","lines":[{"catalogItemId":"item-9","gtin":"00614141000050","qtyEaches":24}]}
       """
     Then the response status is 422
     And the problem type is "case-qty-mismatches-gtin"

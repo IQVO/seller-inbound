@@ -2,6 +2,7 @@ package features_test
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"slices"
@@ -109,6 +110,18 @@ func (w *world) deliver(c interface {
 }
 
 func (w *world) createPlan(seller, packing, node string, lines []string) error {
+	// The items of a plan built by a step exist in the catalogue (ADR 0029).
+	for _, l := range lines {
+		var named struct {
+			CatalogItemID string `json:"catalogItemId"`
+		}
+		if err := json.Unmarshal([]byte(l), &named); err != nil {
+			return err
+		}
+		if err := w.createItem(named.CatalogItemID); err != nil {
+			return err
+		}
+	}
 	body := fmt.Sprintf(`{"sellerId":%q,"destinationNodeId":%q,"packingOption":%q,"lines":[%s]}`,
 		seller, node, packingOption(packing), strings.Join(lines, ","))
 	return w.write(http.MethodPost, "/inbound-plans", body)

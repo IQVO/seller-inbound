@@ -41,7 +41,7 @@ func newMeteredEnv(t *testing.T) (*env, *recordingMetrics) {
 	issuer := &memory.SsccIssuer{}
 	svc := usecases.New(usecases.Deps{
 		UoW: store.UnitOfWork(), Sellers: store.Sellers(), Plans: store.Plans(), Shipments: store.Shipments(), Nodes: store.Nodes(), Scorecard: store.Scorecard(), Capacity: store.Capacity(),
-		Packaging: store.Packaging(), Outbox: store.Outbox(), Inbox: store.Inbox(), Clock: clock, IDs: &memory.SequentialIDs{}, SSCC: issuer,
+		Packaging: store.Packaging(), Items: store.CatalogItems(), Outbox: store.Outbox(), Inbox: store.Inbox(), Clock: clock, IDs: &memory.SequentialIDs{}, SSCC: issuer,
 		Metrics: m,
 	}, usecases.Config{})
 	return &env{svc: svc, store: store, clock: clock, sscc: issuer}, m

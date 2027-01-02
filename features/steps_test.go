@@ -17,6 +17,7 @@ const (
 	typeProfileDeclared = "com.retailnetwork.logistics.node-topology.node.NodeOperationalProfileDeclared"
 	typeNodeActivated   = "com.retailnetwork.logistics.node-topology.node.NodeActivated"
 	typeNodeSuspended   = "com.retailnetwork.logistics.node-topology.node.NodeSuspended"
+	typeItemCreated     = "com.retailnetwork.commerce.offer-availability.catalogitem.CatalogItemCreated"
 	typePackaging       = "com.retailnetwork.commerce.offer-availability.catalogitem.CatalogItemPackagingDeclared"
 	typeReceipt         = "com.retailnetwork.partner.vendor-connectivity.inboundreceipt.InboundReceiptSubmitted"
 )
@@ -38,6 +39,9 @@ func registerGivenSeller(sc *godog.ScenarioContext, w *world) {
 		func(seller, packing string, qty int, item, gtin, node string) error {
 			opt := map[string]string{"case-packed": "CASE_PACKED", "individual": "INDIVIDUAL"}[packing]
 			body := fmt.Sprintf(`{"sellerId":%q,"destinationNodeId":%q,"packingOption":%q,"lines":[{"catalogItemId":%q,"gtin":%q,"qtyEaches":%d}]}`, seller, node, opt, item, gtin, qty)
+			if err := w.createItem(item); err != nil {
+				return err
+			}
 			if err := w.write(http.MethodPost, "/inbound-plans", body); err != nil || w.status != http.StatusCreated {
 				return fmt.Errorf("create plan: %w %d %s", err, w.status, w.body)
 			}
@@ -73,6 +77,7 @@ func registerGivenNetwork(sc *godog.ScenarioContext, w *world) {
 	sc.Step(`^node "([^"]*)" is suspended by node-topology$`, func(node string) error {
 		return w.feed(w.nodes, typeNodeSuspended, node, fmt.Sprintf(`{"nodeId":%q}`, node))
 	})
+	sc.Step(`^offer-availability created item "([^"]*)"$`, w.createItem)
 	sc.Step(`^item "([^"]*)" has a case of (\d+) eaches with GTIN "([^"]*)" and each GTIN "([^"]*)"$`, func(item string, units int, gtin, each string) error {
 		data := fmt.Sprintf(`{"catalogItemId":%q,"level":"CASE","gtin":%q,"childGtin":%q,"unitsPerPack":%d,"declaredAt":"2026-10-24T12:00:00Z"}`, item, gtin, each, units)
 		return w.feed(w.catalg, typePackaging, item, data)
@@ -102,6 +107,10 @@ func registerGivenShipment(sc *godog.ScenarioContext, w *world) {
 		}
 		return nil
 	})
+}
+
+func (w *world) createItem(item string) error {
+	return w.feed(w.catalg, typeItemCreated, item, fmt.Sprintf(`{"catalogItemId":%q}`, item))
 }
 
 func caseCarton(item, gtin string, qty int) string {

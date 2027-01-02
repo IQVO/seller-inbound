@@ -50,7 +50,7 @@ func newAPIWith(t *testing.T, logger *slog.Logger, cfg usecases.Config) *api {
 	s := memory.NewStore()
 	clock := memory.NewClock(t0)
 	svc := usecases.New(usecases.Deps{
-		UoW: s.UnitOfWork(), Sellers: s.Sellers(), Plans: s.Plans(), Shipments: s.Shipments(), Nodes: s.Nodes(), Scorecard: s.Scorecard(), Capacity: s.Capacity(), Packaging: s.Packaging(),
+		UoW: s.UnitOfWork(), Sellers: s.Sellers(), Plans: s.Plans(), Shipments: s.Shipments(), Nodes: s.Nodes(), Scorecard: s.Scorecard(), Capacity: s.Capacity(), Packaging: s.Packaging(), Items: s.CatalogItems(),
 		Outbox: s.Outbox(), Inbox: s.Inbox(), Clock: clock, IDs: &memory.SequentialIDs{}, SSCC: &memory.SsccIssuer{},
 		Calendar: s.Calendar(), Forecasts: s.Forecasts(), DemandHeat: s.DemandHeat(), Listings: s.Listings(), PlacementPlans: s.PlacementPlans(),
 		FastPlans: s.FastAssortmentPlans(), Assortment: s.AssortmentFacts(), Cover: s.Cover(),

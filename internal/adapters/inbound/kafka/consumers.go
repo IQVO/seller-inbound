@@ -34,6 +34,7 @@ const (
 	TypeNodeSuspended   = "com.retailnetwork.logistics.node-topology.node.NodeSuspended"
 	TypeNodeRetired     = "com.retailnetwork.logistics.node-topology.node.NodeRetired"
 
+	TypeItemCreated       = "com.retailnetwork.commerce.offer-availability.catalogitem.CatalogItemCreated"
 	TypePackagingDeclared = "com.retailnetwork.commerce.offer-availability.catalogitem.CatalogItemPackagingDeclared"
 	TypePackLevelRetired  = "com.retailnetwork.commerce.offer-availability.catalogitem.CatalogItemPackLevelRetired"
 
@@ -81,6 +82,10 @@ type profileDeclaredData struct {
 	// FastAssortmentVolumeDm3 is node-topology's optional, additive
 	// fastAssortmentVolumeDm3 (ADR 0020); absent = 0 = not a fast node.
 	FastAssortmentVolumeDm3 int `json:"fastAssortmentVolumeDm3"`
+}
+
+type itemCreatedData struct {
+	CatalogItemID string `json:"catalogItemId"`
 }
 
 type packagingDeclaredData struct {
@@ -190,10 +195,17 @@ func inboundRequest(w *wireInboundLimits) *requests.NodeInbound {
 	return out
 }
 
-// CatalogHandlers maps offer-availability's packaging events to the
-// CatalogPackagingView and its listing availability to DemandHeatView.
+// CatalogHandlers maps offer-availability's item and packaging events to the
+// catalogue copy and CatalogPackagingView and its listing availability to DemandHeatView.
 func CatalogHandlers(svc *usecases.Service) map[string]HandlerFunc {
 	return map[string]HandlerFunc{
+		TypeItemCreated: func(ctx context.Context, e ce.Event) error {
+			d, err := decodeData[itemCreatedData](e)
+			if err != nil {
+				return err
+			}
+			return permanent(svc.ApplyCatalogItemCreated(ctx, e.ID(), d.CatalogItemID))
+		},
 		TypePackagingDeclared: func(ctx context.Context, e ce.Event) error {
 			d, err := decodeData[packagingDeclaredData](e)
 			if err != nil {

@@ -42,3 +42,4 @@ The *Status* column is copied from each ADR's own `## Status` section.
 | [0026](./0026-a-stalled-partial-receipt-is-flagged.md) | A stalled partial receipt is flagged | Accepted (2026-12-17); amends 0002, 0004 and 0025 |
 | [0027](./0027-fleet-observability-standard-v2.md) | Fleet observability standard v2 | Accepted (2026-12-25); extends 0008 |
 | [0028](./0028-an-approved-partner-application-onboards-the-seller.md) | An approved partner application onboards the seller | Accepted (2026-12-27); amends 0003 |
+| [0029](./0029-a-plan-names-known-items-in-whole-cases.md) | An inbound plan names known items in whole cases | Accepted (2027-01-02); amends 0002 and 0003 |

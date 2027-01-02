@@ -45,7 +45,7 @@ func newHarness(t *testing.T) *harness {
 	clock := memory.NewClock(now)
 	deps := usecases.Deps{
 		UoW: store.UnitOfWork(), Sellers: store.Sellers(), Plans: store.Plans(), Shipments: store.Shipments(),
-		Nodes: store.Nodes(), Scorecard: store.Scorecard(), Capacity: store.Capacity(), Packaging: store.Packaging(),
+		Nodes: store.Nodes(), Scorecard: store.Scorecard(), Capacity: store.Capacity(), Packaging: store.Packaging(), Items: store.CatalogItems(),
 		Outbox: store.Outbox(), Inbox: store.Inbox(), Clock: clock, IDs: &memory.SequentialIDs{}, SSCC: &memory.SsccIssuer{},
 	}
 	svc := usecases.New(deps, usecases.Config{})
