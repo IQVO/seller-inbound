@@ -80,8 +80,8 @@ func Project(in Input) (rows []Row, ok bool) {
 		return nil, false
 	}
 	rows = make([]Row, 0, HorizonWeeks)
-	for i := 1; i <= HorizonWeeks; i++ {
-		w := in.CurrentWeek.AddDate(0, 0, 7*i)
+	for i := range HorizonWeeks { // a range loop: no mutant can make it append forever
+		w := in.CurrentWeek.AddDate(0, 0, 7*(i+1))
 		rows = append(rows, Row{WeekStart: w, Units: roundDiv(sum*liftProduct(in, w), kept*NeutralBps)})
 	}
 	return rows, true
