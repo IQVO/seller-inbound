@@ -1,0 +1,336 @@
+asyncapi: 3.0.0
+info:
+  title: partner-onboarding Domain Events
+  version: 1.0.0
+  contact:
+    name: partner-onboarding maintainers
+    url: https://github.com/IQVO/partner-onboarding
+    email: partner-onboarding@iqvo.example.com
+  license:
+    name: UNLICENSED
+  tags:
+    - name: partner-onboarding
+      description: The partner-onboarding bounded context (retail network, partner tier).
+    - name: partnerapplication
+      description: Events raised by the PartnerApplication aggregate.
+  description: |-
+    Events of the **partner-onboarding** bounded context (ADR 0001, ADR 0003).
+
+    Five integration events on `retailnetwork.partner-onboarding.events` through a **transactional outbox**: the aggregate row and its encoded events are written in one database transaction and a relay drains them to Kafka, at least once. The CloudEvents `id` is stored with the outbox row. Nothing is consumed and there is no analytics stream. No event carries contact data.
+
+    **Envelope.** CloudEvents 1.0, structured content mode, Kafka header `content-type: application/cloudevents+json; charset=UTF-8`, `source` `/retailnetwork/partner-onboarding`, `subject` and Kafka key = the applicationId, `dataschema` `urn:retailnetwork:partner-onboarding:events:<EventName>:v1`. A breaking payload change is a new `.v2` type. Dispatch on the full `type`, ignore unknown types, dedupe on `id`. Consumers act on `PartnerApplicationApproved` only.
+servers:
+  production:
+    host: '{brokers}'
+    protocol: kafka
+    description: Retail-network Kafka broker (host supplied by KAFKA_BROKERS).
+    variables:
+      brokers:
+        default: kafka.retail-network.internal:9092
+defaultContentType: application/cloudevents+json
+channels:
+  partnerApplicationEvents:
+    address: retailnetwork.partner-onboarding.events
+    title: partner-onboarding integration topic
+    description: Written by the outbox relay; key = applicationId, so one application stays on one partition and in order.
+    messages:
+      PartnerApplicationSubmitted:
+        $ref: '#/components/messages/PartnerApplicationSubmitted'
+      PartnerApplicationReviewStarted:
+        $ref: '#/components/messages/PartnerApplicationReviewStarted'
+      PartnerApplicationApproved:
+        $ref: '#/components/messages/PartnerApplicationApproved'
+      PartnerApplicationRejected:
+        $ref: '#/components/messages/PartnerApplicationRejected'
+      PartnerApplicationWithdrawn:
+        $ref: '#/components/messages/PartnerApplicationWithdrawn'
+operations:
+  publishPartnerApplicationEvents:
+    action: send
+    title: Publish partner-onboarding events
+    summary: Publish the lifecycle events of partner applications through the transactional outbox.
+    description: Consumers route on the full `type`.
+    tags:
+      - name: partner-onboarding
+    channel:
+      $ref: '#/channels/partnerApplicationEvents'
+    messages:
+      - $ref: '#/channels/partnerApplicationEvents/messages/PartnerApplicationSubmitted'
+      - $ref: '#/channels/partnerApplicationEvents/messages/PartnerApplicationReviewStarted'
+      - $ref: '#/channels/partnerApplicationEvents/messages/PartnerApplicationApproved'
+      - $ref: '#/channels/partnerApplicationEvents/messages/PartnerApplicationRejected'
+      - $ref: '#/channels/partnerApplicationEvents/messages/PartnerApplicationWithdrawn'
+components:
+  messages:
+    PartnerApplicationSubmitted:
+      x-no-consumer-reason: "history of the application; consumers act on PartnerApplicationApproved only (ADR 0003)"
+      name: PartnerApplicationSubmitted
+      title: PartnerApplicationSubmitted
+      summary: A partner applied.
+      description: '`type` = `com.retailnetwork.partner.partner-onboarding.partnerapplication.PartnerApplicationSubmitted`; subject and key = the applicationId.'
+      contentType: application/cloudevents+json
+      tags:
+        - name: partnerapplication
+      payload:
+        $ref: '#/components/schemas/PartnerApplicationSubmittedEvent'
+      examples:
+        - name: partnerApplicationSubmitted
+          summary: A partner applied.
+          payload:
+            specversion: '1.0'
+            id: 6f1c2b7e-4c3a-4a1d-9f0b-6c2b8a7d1e33
+            source: /retailnetwork/partner-onboarding
+            type: com.retailnetwork.partner.partner-onboarding.partnerapplication.PartnerApplicationSubmitted
+            subject: app-7f3c
+            time: '2026-12-27T14:00:00Z'
+            datacontenttype: application/json
+            dataschema: urn:retailnetwork:partner-onboarding:events:PartnerApplicationSubmitted:v1
+            data:
+              applicationId: app-7f3c
+              partnerId: blue-heron
+              lanes: [SELLER, VENDOR]
+              submittedAt: '2026-12-27T14:00:00Z'
+    PartnerApplicationReviewStarted:
+      x-no-consumer-reason: "history of the application; consumers act on PartnerApplicationApproved only (ADR 0003)"
+      name: PartnerApplicationReviewStarted
+      title: PartnerApplicationReviewStarted
+      summary: A manager started the review.
+      description: '`type` = `com.retailnetwork.partner.partner-onboarding.partnerapplication.PartnerApplicationReviewStarted`; subject and key = the applicationId.'
+      contentType: application/cloudevents+json
+      tags:
+        - name: partnerapplication
+      payload:
+        $ref: '#/components/schemas/PartnerApplicationReviewStartedEvent'
+      examples:
+        - name: partnerApplicationReviewStarted
+          summary: A manager started the review.
+          payload:
+            specversion: '1.0'
+            id: 6f1c2b7e-4c3a-4a1d-9f0b-6c2b8a7d1e33
+            source: /retailnetwork/partner-onboarding
+            type: com.retailnetwork.partner.partner-onboarding.partnerapplication.PartnerApplicationReviewStarted
+            subject: app-7f3c
+            time: '2026-12-27T14:00:00Z'
+            datacontenttype: application/json
+            dataschema: urn:retailnetwork:partner-onboarding:events:PartnerApplicationReviewStarted:v1
+            data:
+              applicationId: app-7f3c
+              partnerId: blue-heron
+              startedAt: '2026-12-27T14:00:00Z'
+    PartnerApplicationApproved:
+      name: PartnerApplicationApproved
+      title: PartnerApplicationApproved
+      summary: The application was approved; consumers create the partner.
+      description: '`type` = `com.retailnetwork.partner.partner-onboarding.partnerapplication.PartnerApplicationApproved`; subject and key = the applicationId.'
+      contentType: application/cloudevents+json
+      tags:
+        - name: partnerapplication
+      payload:
+        $ref: '#/components/schemas/PartnerApplicationApprovedEvent'
+      examples:
+        - name: partnerApplicationApproved
+          summary: The application was approved; consumers create the partner.
+          payload:
+            specversion: '1.0'
+            id: 6f1c2b7e-4c3a-4a1d-9f0b-6c2b8a7d1e33
+            source: /retailnetwork/partner-onboarding
+            type: com.retailnetwork.partner.partner-onboarding.partnerapplication.PartnerApplicationApproved
+            subject: app-7f3c
+            time: '2026-12-27T14:00:00Z'
+            datacontenttype: application/json
+            dataschema: urn:retailnetwork:partner-onboarding:events:PartnerApplicationApproved:v1
+            data:
+              applicationId: app-7f3c
+              partnerId: blue-heron
+              legalName: Blue Heron Supplies
+              lanes: [SELLER, VENDOR]
+              ackWindowMinutes: 240
+              approvedAt: '2026-12-27T14:00:00Z'
+    PartnerApplicationRejected:
+      x-no-consumer-reason: "history of the application; consumers act on PartnerApplicationApproved only (ADR 0003)"
+      name: PartnerApplicationRejected
+      title: PartnerApplicationRejected
+      summary: The application was rejected.
+      description: '`type` = `com.retailnetwork.partner.partner-onboarding.partnerapplication.PartnerApplicationRejected`; subject and key = the applicationId.'
+      contentType: application/cloudevents+json
+      tags:
+        - name: partnerapplication
+      payload:
+        $ref: '#/components/schemas/PartnerApplicationRejectedEvent'
+      examples:
+        - name: partnerApplicationRejected
+          summary: The application was rejected.
+          payload:
+            specversion: '1.0'
+            id: 6f1c2b7e-4c3a-4a1d-9f0b-6c2b8a7d1e33
+            source: /retailnetwork/partner-onboarding
+            type: com.retailnetwork.partner.partner-onboarding.partnerapplication.PartnerApplicationRejected
+            subject: app-7f3c
+            time: '2026-12-27T14:00:00Z'
+            datacontenttype: application/json
+            dataschema: urn:retailnetwork:partner-onboarding:events:PartnerApplicationRejected:v1
+            data:
+              applicationId: app-7f3c
+              partnerId: blue-heron
+              reason: incomplete papers
+              rejectedAt: '2026-12-27T14:00:00Z'
+    PartnerApplicationWithdrawn:
+      x-no-consumer-reason: "history of the application; consumers act on PartnerApplicationApproved only (ADR 0003)"
+      name: PartnerApplicationWithdrawn
+      title: PartnerApplicationWithdrawn
+      summary: The application was withdrawn.
+      description: '`type` = `com.retailnetwork.partner.partner-onboarding.partnerapplication.PartnerApplicationWithdrawn`; subject and key = the applicationId.'
+      contentType: application/cloudevents+json
+      tags:
+        - name: partnerapplication
+      payload:
+        $ref: '#/components/schemas/PartnerApplicationWithdrawnEvent'
+      examples:
+        - name: partnerApplicationWithdrawn
+          summary: The application was withdrawn.
+          payload:
+            specversion: '1.0'
+            id: 6f1c2b7e-4c3a-4a1d-9f0b-6c2b8a7d1e33
+            source: /retailnetwork/partner-onboarding
+            type: com.retailnetwork.partner.partner-onboarding.partnerapplication.PartnerApplicationWithdrawn
+            subject: app-7f3c
+            time: '2026-12-27T14:00:00Z'
+            datacontenttype: application/json
+            dataschema: urn:retailnetwork:partner-onboarding:events:PartnerApplicationWithdrawn:v1
+            data:
+              applicationId: app-7f3c
+              partnerId: blue-heron
+              withdrawnAt: '2026-12-27T14:00:00Z'
+  schemas:
+    Instant:
+      type: string
+      format: date-time
+      description: RFC 3339 instant in UTC.
+    Lanes:
+      type: array
+      minItems: 1
+      items:
+        type: string
+        enum: [SELLER, VENDOR]
+    CloudEvent:
+      type: object
+      required: [specversion, id, source, type, subject, time, datacontenttype, dataschema, data]
+      properties:
+        specversion:
+          type: string
+          enum: ['1.0']
+        id:
+          type: string
+        source:
+          type: string
+          enum: [/retailnetwork/partner-onboarding]
+        type:
+          type: string
+        subject:
+          type: string
+        time:
+          $ref: '#/components/schemas/Instant'
+        datacontenttype:
+          type: string
+          enum: [application/json]
+        dataschema:
+          type: string
+    PartnerApplicationSubmittedEvent:
+      allOf:
+        - $ref: '#/components/schemas/CloudEvent'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/PartnerApplicationSubmittedData'
+    PartnerApplicationSubmittedData:
+      type: object
+      required: [applicationId, partnerId, lanes, submittedAt]
+      properties:
+        applicationId:
+          type: string
+        partnerId:
+          type: string
+        lanes:
+          $ref: '#/components/schemas/Lanes'
+        submittedAt:
+          $ref: '#/components/schemas/Instant'
+    PartnerApplicationReviewStartedEvent:
+      allOf:
+        - $ref: '#/components/schemas/CloudEvent'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/PartnerApplicationReviewStartedData'
+    PartnerApplicationReviewStartedData:
+      type: object
+      required: [applicationId, partnerId, startedAt]
+      properties:
+        applicationId:
+          type: string
+        partnerId:
+          type: string
+        startedAt:
+          $ref: '#/components/schemas/Instant'
+    PartnerApplicationApprovedEvent:
+      allOf:
+        - $ref: '#/components/schemas/CloudEvent'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/PartnerApplicationApprovedData'
+    PartnerApplicationApprovedData:
+      type: object
+      required: [applicationId, partnerId, legalName, lanes, approvedAt]
+      properties:
+        applicationId:
+          type: string
+        partnerId:
+          type: string
+        legalName:
+          type: string
+        lanes:
+          $ref: '#/components/schemas/Lanes'
+        ackWindowMinutes:
+          type: integer
+          minimum: 60
+          maximum: 1440
+          description: Present only with the VENDOR lane.
+        approvedAt:
+          $ref: '#/components/schemas/Instant'
+    PartnerApplicationRejectedEvent:
+      allOf:
+        - $ref: '#/components/schemas/CloudEvent'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/PartnerApplicationRejectedData'
+    PartnerApplicationRejectedData:
+      type: object
+      required: [applicationId, partnerId, reason, rejectedAt]
+      properties:
+        applicationId:
+          type: string
+        partnerId:
+          type: string
+        reason:
+          type: string
+          maxLength: 200
+        rejectedAt:
+          $ref: '#/components/schemas/Instant'
+    PartnerApplicationWithdrawnEvent:
+      allOf:
+        - $ref: '#/components/schemas/CloudEvent'
+        - type: object
+          properties:
+            data:
+              $ref: '#/components/schemas/PartnerApplicationWithdrawnData'
+    PartnerApplicationWithdrawnData:
+      type: object
+      required: [applicationId, partnerId, withdrawnAt]
+      properties:
+        applicationId:
+          type: string
+        partnerId:
+          type: string
+        withdrawnAt:
+          $ref: '#/components/schemas/Instant'
