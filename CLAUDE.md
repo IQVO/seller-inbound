@@ -2,7 +2,7 @@
 
 harness-template: v4
 
-Retail network, bounded context Seller Inbound (Supporting, partner tier). Owns Seller, InboundPlan, InboundShipment and the SellerComplianceScorecard; consumes offer-availability and node-topology events into local read models (ADR 0003) and publishes seller lifecycle events.
+Retail network, bounded context Seller Inbound (Supporting, partner tier). Owns Seller, InboundPlan, InboundShipment and the SellerComplianceScorecard; consumes offer-availability and node-topology events into local read models (ADR 0003), onboards a seller from partner-onboarding's PartnerApplicationApproved (`APPLICATION_CONSUMER_GROUP`, mandatory, ADR 0028) and publishes seller lifecycle events.
 Design source of truth: IQVO/warehouse-docs `network/model/model.yaml` (context seller-inbound). This service belongs to the retail network, not the warehouse-systems fleet.
 This project is a domain-driven design study, not associated with any company: never name a real company, brand or product in code, comments, ADRs, specs, tests or fixtures (README `## Disclaimer`).
 
